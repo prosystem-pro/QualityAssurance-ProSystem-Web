@@ -1,0 +1,82 @@
+.login-page {
+  background:
+    radial-gradient(ellipse at 12% 18%, rgb(25 135 84 / 10%), transparent 32%),
+    radial-gradient(ellipse at 90% 85%, rgb(13 110 253 / 8%), transparent 30%),
+    #f3f6fa;
+}
+
+.login-card {
+  max-width: 1040px;
+}
+
+.login-brand-panel {
+  min-height: 580px;
+  background:
+    radial-gradient(circle at 100% 5%, rgb(74 162 178 / 35%), transparent 28%),
+    linear-gradient(145deg, #10243e, #153653 68%, #1c5260);
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+}
+
+.login-brand-panel > * {
+  z-index: 1;
+}
+
+.login-brand-mark {
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(255 255 255 / 28%);
+  background: rgb(255 255 255 / 10%);
+  color: #a9e3ce;
+}
+
+.login-brand-light {
+  color: #a9cce0;
+}
+
+.login-brand-copy {
+  max-width: 390px;
+}
+
+.login-status-dot {
+  width: 9px;
+  height: 9px;
+  background: #68d6a4;
+  box-shadow: 0 0 12px rgb(104 214 164 / 70%);
+}
+
+.login-brand-decoration {
+  width: 310px;
+  height: 310px;
+  right: -120px;
+  bottom: -125px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  background: rgb(255 255 255 / 3%);
+  z-index: 0;
+}
+
+.login-brand-decoration span {
+  width: 205px;
+  height: 205px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  background: rgb(255 255 255 / 3%);
+}
+
+.login-form-content {
+  max-width: 410px;
+}
+
+.letter-spaced {
+  letter-spacing: 0.12em;
+}
+
+@media (max-width: 991.98px) {
+  .login-brand-panel {
+    min-height: 0;
+  }
+
+  .login-brand-copy {
+    max-width: 600px;
+  }
+}
