@@ -1,6 +1,6 @@
 export interface TipoEmpresa {
   CodigoTipoEmpresa?: number;
-  NombreTipoEmpresa?: string;
-  Estatus?: number | boolean;
+  NombreTipoEmpresa: string;
+  Estatus?: number;
   FechaCreacion?: Date;
 }

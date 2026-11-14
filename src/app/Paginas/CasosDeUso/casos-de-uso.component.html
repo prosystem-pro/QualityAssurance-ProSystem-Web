@@ -1,0 +1,397 @@
+<section class="cases-page p-3 p-lg-4 p-xxl-5">
+  <header class="page-heading d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+    <div>
+      <div class="eyebrow mb-2">GESTIÓN DE CALIDAD</div>
+      <h1 class="h2 mb-1">Casos de prueba</h1>
+      <p class="text-secondary mb-0">Organiza carpetas y administra los escenarios de prueba.</p>
+    </div>
+    <div class="heading-actions d-flex flex-wrap gap-2">
+      @if (vistaActual() === 'casos') {
+        <button class="btn btn-outline-secondary" type="button" (click)="abrirNuevaCarpeta()">
+          <span aria-hidden="true">＋</span> Nueva carpeta
+        </button>
+        <button class="btn btn-primary" type="button" (click)="abrirNuevoCaso()" [disabled]="cargando()">
+          <span aria-hidden="true">＋</span> Nuevo caso
+        </button>
+      } @else if (vistaActual() === 'carpetas') {
+        <button class="btn btn-primary" type="button" (click)="abrirNuevaCarpeta()">
+          <span aria-hidden="true">＋</span> Nueva carpeta
+        </button>
+      } @else {
+        <button class="btn btn-primary" type="button" (click)="abrirNuevoCatalogo()">
+          <span aria-hidden="true">＋</span> Nuevo elemento
+        </button>
+      }
+    </div>
+  </header>
+
+  <nav class="section-tabs d-flex gap-2 mb-4" aria-label="Secciones de casos de prueba">
+    <button type="button" class="section-tab" [class.active]="vistaActual() === 'casos'" (click)="cambiarVista('casos')">
+      Casos <span class="tab-count">{{ casos().length }}</span>
+    </button>
+    <button type="button" class="section-tab" [class.active]="vistaActual() === 'carpetas'" (click)="cambiarVista('carpetas')">
+      Carpetas <span class="tab-count">{{ carpetas().length }}</span>
+    </button>
+    <button type="button" class="section-tab" [class.active]="vistaActual() === 'catalogos'" (click)="cambiarVista('catalogos')">
+      Catálogos
+    </button>
+  </nav>
+
+  @if (errorCarga()) {
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
+      <span>{{ errorCarga() }}</span>
+      <button class="btn btn-sm btn-outline-secondary" type="button" (click)="cargarDatos()">Reintentar</button>
+    </div>
+  }
+
+  @if (vistaActual() === 'casos') {
+    <div class="workspace-grid">
+      <aside class="folders-panel panel-card">
+        <div class="panel-heading d-flex justify-content-between align-items-center">
+          <div>
+            <h2 class="h6 mb-1">Carpetas</h2>
+            <span class="small text-secondary">Organización del proyecto</span>
+          </div>
+          <button class="icon-button" type="button" aria-label="Crear carpeta" title="Crear carpeta" (click)="abrirNuevaCarpeta()">＋</button>
+        </div>
+        <button
+          type="button"
+          class="folder-option"
+          [class.selected]="carpetaSeleccionada() === null"
+          (click)="seleccionarCarpeta(null)"
+        >
+          <span class="folder-glyph" aria-hidden="true">▦</span>
+          <span class="flex-grow-1 text-start">Todas las carpetas</span>
+          <span class="folder-count">{{ casos().length }}</span>
+        </button>
+        <div class="folder-list">
+          @for (carpeta of carpetasOrdenadas(); track carpeta.CodigoCarpeta) {
+            <button
+              type="button"
+              class="folder-option"
+              [class.selected]="carpetaSeleccionada() === carpeta.CodigoCarpeta"
+              [style.padding-left.rem]="1 + obtenerProfundidad(carpeta) * 0.75"
+              (click)="seleccionarCarpeta(carpeta.CodigoCarpeta)"
+            >
+              <span class="folder-glyph" aria-hidden="true">▰</span>
+              <span class="flex-grow-1 text-start text-truncate">{{ carpeta.NombreCarpeta }}</span>
+              <span class="folder-count">{{ obtenerCantidadCasos(carpeta.CodigoCarpeta) }}</span>
+            </button>
+          } @empty {
+            <p class="empty-note px-3 py-3 mb-0">Aún no hay carpetas.</p>
+          }
+        </div>
+        <button class="manage-folders-link" type="button" (click)="cambiarVista('carpetas')">Administrar carpetas →</button>
+      </aside>
+
+      <section class="cases-panel panel-card">
+        <div class="panel-heading cases-toolbar">
+          <div>
+            <h2 class="h5 mb-1">
+              {{ carpetaSeleccionada() === null ? 'Todos los casos' : obtenerNombreCarpeta(carpetaSeleccionada()!) }}
+            </h2>
+            <span class="small text-secondary">{{ casosFiltrados().length }} casos de prueba</span>
+          </div>
+          <label class="search-box">
+            <span aria-hidden="true">⌕</span>
+            <input
+              type="search"
+              aria-label="Buscar casos de prueba"
+              placeholder="Buscar por título o etiqueta"
+              [ngModel]="busqueda()"
+              (ngModelChange)="busqueda.set($event)"
+              [ngModelOptions]="{standalone: true}"
+            />
+          </label>
+        </div>
+
+        @if (cargando()) {
+          <div class="loading-state"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Cargando datos…</div>
+        } @else if (casosFiltrados().length > 0) {
+          <div class="table-responsive">
+            <table class="table cases-table align-middle mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">Caso de prueba</th>
+                  <th scope="col">Prioridad</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col" class="text-end">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (caso of casosFiltrados(); track caso.CodigoCasoPrueba) {
+                  <tr>
+                    <td>
+                      <div class="case-title">{{ caso.Titulo }}</div>
+                      <div class="case-subtitle text-truncate">{{ caso.Descripcion || 'Sin descripción' }}</div>
+                      @if (caso.Etiquetas) {
+                        <div class="case-tags">{{ caso.Etiquetas }}</div>
+                      }
+                    </td>
+                    <td><span class="meta-chip">{{ obtenerNombrePrioridad(caso.CodigoPrioridad) }}</span></td>
+                    <td><span class="status-chip" [class.inactive]="caso.Estatus !== 1">{{ obtenerNombreEstado(caso.CodigoEstadoCaso) }}</span></td>
+                    <td>{{ obtenerNombreTipo(caso.CodigoTipoPrueba) }}</td>
+                    <td>
+                      <div class="row-actions justify-content-end">
+                        <button class="icon-button" type="button" title="Editar caso" aria-label="Editar caso" (click)="editarCaso(caso)">✎</button>
+                        <button class="icon-button danger" type="button" title="Eliminar caso" aria-label="Eliminar caso" (click)="confirmarEliminarCaso(caso)">×</button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty-state">
+            <span class="empty-icon" aria-hidden="true">▤</span>
+            <h3 class="h6">No hay casos para mostrar</h3>
+            <p class="text-secondary mb-3">
+              {{ busqueda() ? 'Prueba con otro término de búsqueda.' : 'Crea el primer caso para esta selección.' }}
+            </p>
+            @if (!busqueda()) {
+              <button class="btn btn-sm btn-primary" type="button" (click)="abrirNuevoCaso()">Crear caso de prueba</button>
+            }
+          </div>
+        }
+      </section>
+    </div>
+  } @else if (vistaActual() === 'carpetas') {
+    <section class="panel-card">
+      <div class="panel-heading d-flex justify-content-between align-items-center">
+        <div>
+          <h2 class="h5 mb-1">Carpetas del proyecto</h2>
+          <span class="small text-secondary">Crea carpetas y subcarpetas. Arrastra el asa para reordenar dentro del mismo nivel.</span>
+        </div>
+        <button class="btn btn-sm btn-primary" type="button" (click)="abrirNuevaCarpeta()">＋ Nueva carpeta</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table cases-table align-middle mb-0">
+          <thead>
+            <tr><th scope="col" aria-label="Reordenar"></th><th scope="col">Nombre</th><th scope="col">Carpeta superior</th><th scope="col">Posición</th><th scope="col">Estado</th><th scope="col" class="text-end">Acciones</th></tr>
+          </thead>
+          <tbody>
+            @for (carpeta of carpetasOrdenadas(); track carpeta.CodigoCarpeta) {
+              <tr
+                [class.folder-dragging]="carpetaArrastrada()?.CodigoCarpeta === carpeta.CodigoCarpeta"
+                [class.folder-drop-target]="carpetaSobrevolada() === carpeta.CodigoCarpeta"
+                (dragover)="permitirSoltarCarpeta(carpeta, $event)"
+                (drop)="soltarCarpetaEnPosicion(carpeta, $event)"
+              >
+                <td class="folder-drag-cell">
+                  <span
+                    class="folder-drag-handle"
+                    [attr.draggable]="cargando() || carpeta.CodigoCarpeta === undefined ? null : 'true'"
+                    [attr.aria-label]="'Reordenar ' + carpeta.NombreCarpeta"
+                    title="Arrastra para reordenar dentro de este nivel"
+                    aria-hidden="true"
+                    (dragstart)="iniciarArrastreCarpeta(carpeta, $event)"
+                    (dragend)="finalizarArrastreCarpeta()"
+                  >⠿</span>
+                </td>
+                <td><span [style.padding-left.rem]="obtenerProfundidad(carpeta) * 1.25">▰ &nbsp;{{ carpeta.NombreCarpeta }}</span></td>
+                <td>{{ carpeta.CodigoCarpetaPadre ? obtenerNombreCarpeta(carpeta.CodigoCarpetaPadre) : 'Raíz' }}</td>
+                <td>{{ carpeta.Orden ?? '—' }}</td>
+                <td><span class="status-chip" [class.inactive]="carpeta.Estatus !== 1">{{ carpeta.Estatus === 1 ? 'Activa' : 'Inactiva' }}</span></td>
+                <td>
+                  <div class="row-actions justify-content-end">
+                    <button class="icon-button" type="button" title="Editar carpeta" aria-label="Editar carpeta" (click)="editarCarpeta(carpeta)">✎</button>
+                    <button class="icon-button danger" type="button" title="Eliminar carpeta" aria-label="Eliminar carpeta" (click)="confirmarEliminarCarpeta(carpeta)">×</button>
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6"><div class="empty-state compact">Aún no hay carpetas creadas.</div></td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @else {
+    <section class="panel-card">
+      <div class="panel-heading">
+        <div>
+          <h2 class="h5 mb-1">Catálogos</h2>
+          <span class="small text-secondary">Configura los tipos, prioridades y estados disponibles.</span>
+        </div>
+      </div>
+      <nav class="catalog-tabs d-flex gap-2 px-4" aria-label="Catálogos">
+        <button type="button" [class.active]="catalogoActivo() === 'tipos'" (click)="cambiarCatalogo('tipos')">Tipos de prueba</button>
+        <button type="button" [class.active]="catalogoActivo() === 'prioridades'" (click)="cambiarCatalogo('prioridades')">Prioridades</button>
+        <button type="button" [class.active]="catalogoActivo() === 'estados'" (click)="cambiarCatalogo('estados')">Estados</button>
+      </nav>
+      <div class="table-responsive">
+        <table class="table cases-table align-middle mb-0">
+          <thead>
+            <tr><th scope="col">Nombre</th><th scope="col">Descripción / Orden</th><th scope="col">Estado</th><th scope="col" class="text-end">Acciones</th></tr>
+          </thead>
+          <tbody>
+            @if (catalogoActivo() === 'tipos') {
+              @for (elemento of tiposPrueba(); track elemento.CodigoTipoPrueba) {
+                <tr>
+                  <td class="case-title">{{ elemento.NombreTipoPrueba }}</td>
+                  <td>{{ elemento.Descripcion || '—' }}</td>
+                  <td><span class="status-chip" [class.inactive]="elemento.Estatus !== 1">{{ elemento.Estatus === 1 ? 'Activo' : 'Inactivo' }}</span></td>
+                  <td><div class="row-actions justify-content-end"><button class="icon-button" type="button" aria-label="Editar tipo" (click)="editarElementoCatalogo(elemento)">✎</button><button class="icon-button danger" type="button" aria-label="Eliminar tipo" (click)="confirmarEliminarElementoCatalogo(elemento)">×</button></div></td>
+                </tr>
+              } @empty { <tr><td colspan="4"><div class="empty-state compact">No hay tipos de prueba.</div></td></tr> }
+            } @else if (catalogoActivo() === 'prioridades') {
+              @for (elemento of prioridades(); track elemento.CodigoPrioridad) {
+                <tr>
+                  <td class="case-title">{{ elemento.NombrePrioridad }}</td>
+                  <td>Orden {{ elemento.Orden }}</td>
+                  <td><span class="status-chip" [class.inactive]="elemento.Estatus !== 1">{{ elemento.Estatus === 1 ? 'Activa' : 'Inactiva' }}</span></td>
+                  <td><div class="row-actions justify-content-end"><button class="icon-button" type="button" aria-label="Editar prioridad" (click)="editarElementoCatalogo(elemento)">✎</button><button class="icon-button danger" type="button" aria-label="Eliminar prioridad" (click)="confirmarEliminarElementoCatalogo(elemento)">×</button></div></td>
+                </tr>
+              } @empty { <tr><td colspan="4"><div class="empty-state compact">No hay prioridades.</div></td></tr> }
+            } @else {
+              @for (elemento of estadosCaso(); track elemento.CodigoEstadoCaso) {
+                <tr>
+                  <td class="case-title">{{ elemento.NombreEstadoCaso }}</td>
+                  <td>{{ elemento.Descripcion || '—' }}</td>
+                  <td><span class="status-chip" [class.inactive]="elemento.Estatus !== 1">{{ elemento.Estatus === 1 ? 'Activo' : 'Inactivo' }}</span></td>
+                  <td><div class="row-actions justify-content-end"><button class="icon-button" type="button" aria-label="Editar estado" (click)="editarElementoCatalogo(elemento)">✎</button><button class="icon-button danger" type="button" aria-label="Eliminar estado" (click)="confirmarEliminarElementoCatalogo(elemento)">×</button></div></td>
+                </tr>
+              } @empty { <tr><td colspan="4"><div class="empty-state compact">No hay estados de caso.</div></td></tr> }
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+</section>
+
+@if (mostrarFormularioCaso()) {
+  <div class="modal-backdrop-custom" (click)="mostrarFormularioCaso.set(false)">
+    <section class="editor-modal case-editor" role="dialog" aria-modal="true" aria-labelledby="case-modal-title" (click)="$event.stopPropagation()">
+      <header class="modal-heading">
+        <div><span class="eyebrow">CASO DE PRUEBA</span><h2 id="case-modal-title" class="h5 mt-1 mb-0">{{ casoEnEdicion() === null ? 'Crear caso' : 'Editar caso' }}</h2></div>
+        <button class="icon-button" type="button" aria-label="Cerrar" (click)="mostrarFormularioCaso.set(false)">×</button>
+      </header>
+      <form (ngSubmit)="guardarCaso()">
+        <div class="modal-body-grid">
+          <label class="form-field full-width">Título
+            <input class="form-control" name="titulo" [(ngModel)]="formularioCaso.Titulo" maxlength="256" required />
+          </label>
+          <label class="form-field full-width">Descripción
+            <textarea class="form-control" name="descripcion" [(ngModel)]="formularioCaso.Descripcion" rows="2"></textarea>
+          </label>
+          <label class="form-field">Carpeta
+            <select class="form-select" name="carpeta" [(ngModel)]="formularioCaso.CodigoCarpeta" required>
+              @for (carpeta of carpetas(); track carpeta.CodigoCarpeta) { <option [ngValue]="carpeta.CodigoCarpeta">{{ carpeta.NombreCarpeta }}</option> }
+            </select>
+          </label>
+          <label class="form-field">Prioridad
+            <select class="form-select" name="prioridad" [(ngModel)]="formularioCaso.CodigoPrioridad" required>
+              @for (prioridad of prioridades(); track prioridad.CodigoPrioridad) { <option [ngValue]="prioridad.CodigoPrioridad">{{ prioridad.NombrePrioridad }}</option> }
+            </select>
+          </label>
+          <label class="form-field">Tipo de prueba
+            <select class="form-select" name="tipo" [(ngModel)]="formularioCaso.CodigoTipoPrueba" required>
+              @for (tipo of tiposPrueba(); track tipo.CodigoTipoPrueba) { <option [ngValue]="tipo.CodigoTipoPrueba">{{ tipo.NombreTipoPrueba }}</option> }
+            </select>
+          </label>
+          <label class="form-field">Estado
+            <select class="form-select" name="estado" [(ngModel)]="formularioCaso.CodigoEstadoCaso" required>
+              @for (estado of estadosCaso(); track estado.CodigoEstadoCaso) { <option [ngValue]="estado.CodigoEstadoCaso">{{ estado.NombreEstadoCaso }}</option> }
+            </select>
+          </label>
+          <label class="form-field full-width">Precondiciones
+            <textarea class="form-control" name="precondiciones" [(ngModel)]="formularioCaso.Precondiciones" rows="2"></textarea>
+          </label>
+          <label class="form-field full-width">Pasos
+            <textarea class="form-control" name="pasos" [(ngModel)]="formularioCaso.Pasos" rows="4" required></textarea>
+          </label>
+          <label class="form-field full-width">Resultado esperado
+            <textarea class="form-control" name="resultado" [(ngModel)]="formularioCaso.ResultadoEsperado" rows="3" required></textarea>
+          </label>
+          <label class="form-field">Etiquetas
+            <input class="form-control" name="etiquetas" [(ngModel)]="formularioCaso.Etiquetas" maxlength="512" placeholder="Regresión, acceso…" />
+          </label>
+          <label class="form-field">Estado del registro
+            <select class="form-select" name="estatusCaso" [(ngModel)]="formularioCaso.Estatus">
+              <option [ngValue]="1">Activo</option><option [ngValue]="2">Inactivo</option>
+            </select>
+          </label>
+        </div>
+        <footer class="modal-footer-actions">
+          <button class="btn btn-light" type="button" (click)="mostrarFormularioCaso.set(false)">Cancelar</button>
+          <button class="btn btn-primary" type="submit" [disabled]="cargando()">Guardar caso</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+}
+
+@if (mostrarFormularioCarpeta()) {
+  <div class="modal-backdrop-custom" (click)="mostrarFormularioCarpeta.set(false)">
+    <section class="editor-modal" role="dialog" aria-modal="true" aria-labelledby="folder-modal-title" (click)="$event.stopPropagation()">
+      <header class="modal-heading">
+        <div><span class="eyebrow">ORGANIZACIÓN</span><h2 id="folder-modal-title" class="h5 mt-1 mb-0">{{ carpetaEnEdicion() === null ? 'Crear carpeta' : 'Editar carpeta' }}</h2></div>
+        <button class="icon-button" type="button" aria-label="Cerrar" (click)="mostrarFormularioCarpeta.set(false)">×</button>
+      </header>
+      <form (ngSubmit)="guardarCarpeta()">
+        <div class="modal-body-grid">
+          <label class="form-field full-width">Nombre
+            <input class="form-control" name="nombreCarpeta" [(ngModel)]="formularioCarpeta.NombreCarpeta" maxlength="128" required />
+          </label>
+          <label class="form-field full-width">Carpeta superior
+            <select class="form-select" name="carpetaPadre" [(ngModel)]="formularioCarpeta.CodigoCarpetaPadre">
+              <option [ngValue]="null">Raíz</option>
+              @for (carpeta of obtenerCarpetasPadreDisponibles(); track carpeta.CodigoCarpeta) { <option [ngValue]="carpeta.CodigoCarpeta">{{ carpeta.NombreCarpeta }}</option> }
+            </select>
+          </label>
+          @if (carpetaEnEdicion() !== null) {
+            <label class="form-field">Estado
+              <select class="form-select" name="estatusCarpeta" [(ngModel)]="formularioCarpeta.Estatus">
+                <option [ngValue]="1">Activa</option><option [ngValue]="2">Inactiva</option>
+              </select>
+            </label>
+          }
+        </div>
+        <footer class="modal-footer-actions">
+          <button class="btn btn-light" type="button" (click)="mostrarFormularioCarpeta.set(false)">Cancelar</button>
+          <button class="btn btn-primary" type="submit" [disabled]="cargando()">Guardar carpeta</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+}
+
+@if (mostrarFormularioCatalogo()) {
+  <div class="modal-backdrop-custom" (click)="mostrarFormularioCatalogo.set(false)">
+    <section class="editor-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-modal-title" (click)="$event.stopPropagation()">
+      <header class="modal-heading">
+        <div><span class="eyebrow">CATÁLOGO</span><h2 id="catalog-modal-title" class="h5 mt-1 mb-0">{{ catalogoEnEdicion() === null ? 'Nuevo elemento' : 'Editar elemento' }}</h2></div>
+        <button class="icon-button" type="button" aria-label="Cerrar" (click)="mostrarFormularioCatalogo.set(false)">×</button>
+      </header>
+      <form (ngSubmit)="guardarCatalogo()">
+        <div class="modal-body-grid">
+          <label class="form-field full-width">Nombre
+            <input class="form-control" name="nombreCatalogo" [(ngModel)]="formularioCatalogo.nombre" [attr.maxlength]="catalogoActivo() === 'tipos' ? 64 : 32" required />
+          </label>
+          @if (catalogoActivo() !== 'prioridades') {
+            <label class="form-field full-width">Descripción
+              <textarea class="form-control" name="descripcionCatalogo" [(ngModel)]="formularioCatalogo.descripcion" rows="3" maxlength="256"></textarea>
+            </label>
+          }
+          @if (catalogoActivo() === 'prioridades') {
+            <label class="form-field">Orden
+              <input class="form-control" type="number" min="1" name="ordenCatalogo" [(ngModel)]="formularioCatalogo.orden" required />
+            </label>
+          }
+          <label class="form-field">Estado
+            <select class="form-select" name="estatusCatalogo" [(ngModel)]="formularioCatalogo.estatus">
+              <option [ngValue]="1">Activo</option><option [ngValue]="2">Inactivo</option>
+            </select>
+          </label>
+        </div>
+        <footer class="modal-footer-actions">
+          <button class="btn btn-light" type="button" (click)="mostrarFormularioCatalogo.set(false)">Cancelar</button>
+          <button class="btn btn-primary" type="submit" [disabled]="cargando()">Guardar</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+}

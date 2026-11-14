@@ -1,11 +1,11 @@
 export interface Pago {
   CodigoPago?: number;
-  FechaDeposito?: Date;
-  FechaVencimientoPago?: Date;
+  FechaDeposito?: Date | null;
+  FechaVencimientoPago?: Date | null;
   FechaRegistro?: Date;
-  Monto?: number;
-  NumeroBoleta?: string;
-  UrlComprobante?: string;
-  Observaciones?: string;
-  Estatus?: number | boolean;
+  Monto?: number | null;
+  NumeroBoleta?: string | null;
+  UrlComprobante?: string | null;
+  Observaciones?: string | null;
+  Estatus?: number;
 }

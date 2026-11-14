@@ -1,11 +1,16 @@
 export interface Usuario {
   CodigoUsuario?: number;
-  CodigoEmpresa?: number;
-  CodigoRol?: number;
-  NombreUsuario?: string;
-  ClaveHash?: string;
-  ClaveSalt?: string;
-  SuperAdmin?: number | boolean;
-  Estatus?: number | boolean;
+  CodigoEmpresa?: number | null;
+  CodigoRol?: number | null;
+  NombreUsuario: string;
+  NombreCompleto?: string | null;
+  ApellidoCompleto?: string | null;
+  ClaveHash: string;
+  ClaveSalt: string;
+  Correo?: string | null;
+  Telefono?: string | null;
+  Direccion?: string | null;
+  SuperAdmin?: number | null;
+  Estatus?: number;
   FechaCreacion?: Date;
 }

@@ -1,0 +1,139 @@
+:host {
+  --dashboard-ink: #17364b;
+  --dashboard-teal: #147d83;
+  display: block;
+}
+
+.dashboard-sidebar {
+  width: 260px;
+  min-height: 100vh;
+  background: #ffffff;
+  border-right: 1px solid rgb(226 235 239 / 90%);
+  box-shadow: 0 0.5rem 1.75rem rgb(26 63 81 / 5%);
+}
+
+.brand {
+  color: #17364b;
+}
+
+.brand-mark {
+  width: 2.35rem;
+  height: 2.35rem;
+  color: #fff;
+  background: linear-gradient(145deg, #1d9691, #176579);
+  box-shadow: 0 0.45rem 1rem rgb(20 103 119 / 22%);
+  font-size: 1.1rem;
+}
+
+.brand-name {
+  font-size: 1.1rem;
+  letter-spacing: -0.045em;
+}
+
+.brand-name span {
+  color: var(--dashboard-teal);
+}
+
+.user-summary {
+  background: linear-gradient(135deg, #f8fbfc, #f3f8f8);
+  border: 1px solid #e8eff1;
+}
+
+.user-avatar {
+  width: 2.15rem;
+  height: 2.15rem;
+  color: #176875;
+  background: #e5f3f2;
+}
+
+.user-status {
+  right: -1px;
+  bottom: 0;
+  width: 0.62rem;
+  height: 0.62rem;
+  background: #32a879;
+  border: 2px solid #f8fbfc;
+}
+
+.user-caption {
+  color: #7a8d9a;
+  font-size: 0.68rem;
+  letter-spacing: 0.055em;
+}
+
+.user-name {
+  color: #233f52;
+  font-size: 0.85rem;
+}
+
+.sidebar-company .form-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  color: #24485b;
+  background-color: #f9fbfc;
+  border-color: #dce7eb;
+  border-radius: 0.65rem;
+  font-size: 0.8rem;
+}
+
+.sidebar-company .form-select:focus {
+  border-color: #8bc6c3;
+  box-shadow: 0 0 0 0.2rem rgb(20 125 131 / 12%);
+}
+
+.nav-section-label {
+  color: #91a1aa;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.sidebar-nav .nav-link {
+  min-height: 2.75rem;
+  color: #526b79;
+  font-weight: 500;
+  font-size: 0.9rem;
+  transition: color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.nav-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: 0 0 auto;
+}
+
+.sidebar-nav .nav-link:hover {
+  color: var(--dashboard-teal);
+  background-color: #f0f7f7;
+  transform: translateX(2px);
+}
+
+.sidebar-nav .nav-link.active {
+  color: #126d72;
+  background: linear-gradient(100deg, #e6f4f2, #f0f8f7);
+  box-shadow: inset 3px 0 #168287;
+  font-weight: 600;
+}
+
+.sidebar-nav .nav-link.active .nav-icon {
+  color: #147d83;
+}
+
+.sidebar-footer {
+  border-color: #e8eff1 !important;
+}
+
+.logout-link {
+  min-height: 2.75rem;
+  color: #667b87 !important;
+  font-size: 0.88rem;
+  font-weight: 500;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.logout-link:hover,
+.logout-link:focus-visible {
+  color: #176f75 !important;
+  background-color: #edf7f6;
+}

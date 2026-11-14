@@ -1,6 +1,6 @@
 export interface Recurso {
   CodigoRecurso?: number;
-  NombreRecurso?: string;
-  Estatus?: number | boolean;
+  NombreRecurso: string;
+  Estatus?: number;
   FechaCreacion?: Date;
 }

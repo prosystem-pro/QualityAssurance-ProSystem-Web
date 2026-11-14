@@ -1,18 +1,18 @@
 export interface Empresa {
   CodigoEmpresa?: number;
-  CodigoTipoEmpresa?: number;
-  NombreEmpresa?: string;
-  RazonSocial?: string;
-  NIT?: string;
-  NombrePropietario?: string;
-  Correo?: string;
-  Direccion?: string;
-  Telefono?: string;
-  Departamento?: string;
-  Municipio?: string;
-  ImagenUrl?: string;
-  Eslogan?: string;
-  Estatus?: number | boolean;
+  CodigoTipoEmpresa?: number | null;
+  NombreEmpresa: string;
+  RazonSocial?: string | null;
+  NIT?: string | null;
+  NombrePropietario?: string | null;
+  Correo?: string | null;
+  Direccion: string;
+  Telefono: string;
+  Departamento?: string | null;
+  Municipio?: string | null;
+  ImagenUrl?: string | null;
+  Eslogan?: string | null;
+  Estatus?: number;
   FechaCreacion?: Date;
-  CodigoExterno?: string;
+  CodigoExterno?: string | null;
 }

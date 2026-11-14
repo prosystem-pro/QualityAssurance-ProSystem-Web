@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import {
   CanActivate,
+  CanActivateChild,
   ActivatedRouteSnapshot,
   RouterStateSnapshot,
   Router
@@ -11,7 +12,7 @@ import { AlertaServicio } from '../Compartidos/Alerta-Servicio';
 @Injectable({
   providedIn: 'root'
 })
-export class AutorizacionRuta implements CanActivate {
+export class AutorizacionRuta implements CanActivate, CanActivateChild {
   constructor(
     private readonly loginServicio: LoginServicio,
     private readonly router: Router,
@@ -56,6 +57,13 @@ export class AutorizacionRuta implements CanActivate {
       this.router.navigate(['/login']);
       return false;
     }
+  }
+
+  canActivateChild(
+    next: ActivatedRouteSnapshot,
+    state: RouterStateSnapshot
+  ): boolean {
+    return this.canActivate(next, state);
   }
 
   private manejarSesionExpirada(): void {
