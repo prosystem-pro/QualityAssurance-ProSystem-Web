@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { SpinnerGlobalServicio } from '../../Servicios/Compartidos/Spinner-Global-Servicio';
+import { SpinnerGlobalServicio } from '../../Servicios/Compartidos/Spinner-Global-Interceptor';
 
 @Component({
   imports: [CommonModule],

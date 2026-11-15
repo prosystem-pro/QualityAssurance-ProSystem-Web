@@ -1,6 +1,6 @@
 import { Component, computed, effect, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, Observable, finalize, switchMap } from 'rxjs';
+import { forkJoin, Observable, finalize, map, switchMap } from 'rxjs';
 import {
   CasosDeUsoServicio,
   RespuestaCasosDeUso,
@@ -12,7 +12,6 @@ import { Prioridad } from '../../Modelos/Prioridad';
 import { TipoPrueba } from '../../Modelos/TipoPrueba';
 import { AlertaServicio } from '../../Servicios/Compartidos/Alerta-Servicio';
 import { EmpresaSeleccionadaServicio } from '../../Servicios/Compartidos/EmpresaSeleccionadaServicio';
-import { SpinnerGlobalServicio } from '../../Servicios/Compartidos/Spinner-Global-Servicio';
 
 type VistaCasos = 'casos' | 'carpetas' | 'catalogos';
 type CatalogoActivo = 'tipos' | 'prioridades' | 'estados';
@@ -74,7 +73,6 @@ export class CasosDeUsoComponent {
     private readonly casosDeUsoServicio: CasosDeUsoServicio,
     private readonly alertaServicio: AlertaServicio,
     private readonly empresaSeleccionadaServicio: EmpresaSeleccionadaServicio,
-    private readonly spinnerGlobalServicio: SpinnerGlobalServicio,
   ) {
     effect(() => {
       const codigoEmpresa = this.empresaSeleccionadaServicio.codigoEmpresa();
@@ -385,18 +383,18 @@ export class CasosDeUsoComponent {
     const nuevoOrden = indiceDestino + 1;
     const solicitud = ++this.solicitudDatos;
     this.cargando.set(true);
-    this.spinnerGlobalServicio.mostrar();
     this.casosDeUsoServicio.EditarCarpeta(codigoMovido, { Orden: nuevoOrden }, codigoEmpresa).pipe(
-      switchMap(() => this.casosDeUsoServicio.ListadoCarpeta(codigoEmpresa)),
+      switchMap((respuestaEdicion) => this.casosDeUsoServicio.ListadoCarpeta(codigoEmpresa).pipe(
+        map((respuestaListado) => ({ respuestaEdicion, respuestaListado })),
+      )),
       finalize(() => {
         if (solicitud === this.solicitudDatos) this.cargando.set(false);
-        this.spinnerGlobalServicio.ocultar();
       }),
     ).subscribe({
       next: (respuesta) => {
         if (solicitud !== this.solicitudDatos) return;
-        this.carpetas.set(respuesta.data);
-        this.alertaServicio.MostrarExito('Carpetas reordenadas correctamente.');
+        this.carpetas.set(respuesta.respuestaListado.data);
+        this.alertaServicio.MostrarExito(respuesta.respuestaEdicion.message);
       },
       error: (error: unknown) => this.alertaServicio.MostrarError(error),
     });

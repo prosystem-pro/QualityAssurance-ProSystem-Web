@@ -1,11 +1,9 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { finalize } from 'rxjs';
 import { DashboardServicio, EmpresaDashboard } from '../../Servicios/Api/DashboardServicio';
 import { LoginServicio } from '../../Servicios/Api/LoginServicio';
 import { AlertaServicio } from '../../Servicios/Compartidos/Alerta-Servicio';
 import { EmpresaSeleccionadaServicio } from '../../Servicios/Compartidos/EmpresaSeleccionadaServicio';
-import { SpinnerGlobalServicio } from '../../Servicios/Compartidos/Spinner-Global-Servicio';
 
 @Component({
   selector: 'app-sidebar',
@@ -21,7 +19,6 @@ export class SidebarComponent implements OnInit {
   constructor(
     private readonly dashboardServicio: DashboardServicio,
     private readonly loginServicio: LoginServicio,
-    private readonly spinner: SpinnerGlobalServicio,
     private readonly alertaServicio: AlertaServicio,
     private readonly empresaSeleccionadaServicio: EmpresaSeleccionadaServicio,
   ) { }
@@ -38,10 +35,7 @@ export class SidebarComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.spinner.mostrar();
-    this.dashboardServicio.ObtenerEmpresas().pipe(
-      finalize(() => this.spinner.ocultar()),
-    ).subscribe({
+    this.dashboardServicio.ObtenerEmpresas().subscribe({
       next: (respuesta) => {
         const empresas = respuesta.data;
         this.empresas.set(empresas);

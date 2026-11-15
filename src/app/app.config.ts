@@ -4,11 +4,12 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 
 import { routes } from './app.routes';
 import { AutorizacionInterceptor } from './Servicios/Seguridad/AutorizacionInterceptor';
+import { SpinnerGlobalInterceptor } from './Servicios/Compartidos/Spinner-Global-Interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideRouter(routes),
-    provideHttpClient(withInterceptors([AutorizacionInterceptor]))
+    provideHttpClient(withInterceptors([SpinnerGlobalInterceptor, AutorizacionInterceptor]))
   ]
 };
