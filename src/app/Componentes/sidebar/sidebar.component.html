@@ -1,117 +1,265 @@
-<aside class="dashboard-sidebar d-flex flex-column flex-shrink-0 p-3" aria-label="Navegación principal">
-    <div class="sidebar-header d-flex align-items-center justify-content-between mb-4 px-2">
-      <a class="brand d-inline-flex align-items-center gap-2 text-decoration-none" routerLink="/dashboard">
-        <span class="brand-mark rounded-3 d-inline-flex align-items-center justify-content-center fw-bold" aria-hidden="true">Q</span>
-        <span class="brand-name fw-bold">Quality<span>Assurance</span></span>
-      </a>
-    </div>
+<aside
+  class="dashboard-sidebar d-flex flex-column flex-shrink-0 p-3"
+  aria-label="Navegación principal"
+>
+  <div class="sidebar-header d-flex align-items-center justify-content-between mb-4 px-2">
+    <a
+      class="brand d-inline-flex align-items-center gap-2 text-decoration-none"
+      routerLink="/dashboard"
+    >
+      <span
+        class="brand-mark rounded-3 d-inline-flex align-items-center justify-content-center fw-bold"
+        aria-hidden="true"
+        >Q</span
+      >
+      <span class="brand-name fw-bold">Quality<span>Assurance</span></span>
+    </a>
+  </div>
 
-    <div class="sidebar-user px-2 mb-4">
-      <div class="user-summary d-flex align-items-center gap-2 p-2 rounded-3">
-        <span class="user-avatar rounded-circle d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0 position-relative" aria-hidden="true">
-          {{ nombreUsuario.charAt(0).toUpperCase() }}
-          <span class="user-status position-absolute rounded-circle"></span>
-        </span>
-        <div class="overflow-hidden">
-          <span class="user-caption d-block text-truncate">Sesión iniciada</span>
-          <span class="user-name d-block fw-semibold text-truncate">{{ nombreUsuario }}</span>
-        </div>
+  <div class="sidebar-user px-2 mb-4">
+    <div class="user-summary d-flex align-items-center gap-2 p-2 rounded-3">
+      <span
+        class="user-avatar rounded-circle d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0 position-relative"
+        aria-hidden="true"
+      >
+        {{ nombreUsuario.charAt(0).toUpperCase() }}
+        <span class="user-status position-absolute rounded-circle"></span>
+      </span>
+      <div class="overflow-hidden">
+        <span class="user-caption d-block text-truncate">Sesión iniciada</span>
+        <span class="user-name d-block fw-semibold text-truncate">{{ nombreUsuario }}</span>
       </div>
     </div>
+  </div>
 
-    <div class="sidebar-company px-2 mb-4">
-      <label class="form-label user-caption fw-semibold mb-1" for="empresa-activa">ESPACIO DE TRABAJO</label>
-      <select
-        id="empresa-activa"
-        class="form-select form-select-sm"
-        [value]="codigoEmpresaSeleccionada() ?? ''"
-        (change)="seleccionarEmpresa($event)"
-        [disabled]="!!errorEmpresas() || empresas().length === 0"
-      >
-        @if (empresas().length === 0) {
-          <option value="">{{ errorEmpresas() ? 'Error al cargar' : 'Sin empresas' }}</option>
-        }
-        @for (empresa of empresas(); track empresa.CodigoEmpresa) {
-          <option [value]="empresa.CodigoEmpresa">
-            {{ empresa.NombreEmpresa || 'Empresa sin nombre' }}{{ empresa.EsEmpresaPrincipal ? ' · Principal' : '' }}
-          </option>
-        }
-      </select>
+  <div class="sidebar-company px-2 mb-4">
+    <label class="form-label user-caption fw-semibold mb-1" for="empresa-activa"
+      >ESPACIO DE TRABAJO</label
+    >
+    <select
+      id="empresa-activa"
+      class="form-select form-select-sm"
+      [value]="codigoEmpresaPendiente() ?? codigoEmpresaSeleccionada() ?? ''"
+      (change)="seleccionarEmpresa($event)"
+      [disabled]="!!errorEmpresas() || empresas().length === 0 || cargandoContexto()"
+    >
+      @if (empresas().length === 0) {
+        <option value="">{{ errorEmpresas() ? 'Error al cargar' : 'Sin empresas' }}</option>
+      }
+      @for (empresa of empresas(); track empresa.CodigoEmpresa) {
+        <option [value]="empresa.CodigoEmpresa">
+          {{ empresa.NombreEmpresa || 'Empresa sin nombre'
+          }}{{ empresa.EsEmpresaPrincipal ? ' · Principal' : '' }}
+        </option>
+      }
+    </select>
+    @if (cargandoContexto()) {
+      <div class="user-caption mt-2" role="status">Actualizando acceso…</div>
+    }
+  </div>
+
+  <nav class="sidebar-nav flex-grow-1 px-1">
+    <div class="nav-section-label px-3 mb-2">MENÚ PRINCIPAL</div>
+    <ul class="nav nav-pills flex-column gap-1">
+      <li class="nav-item">
+        <a
+          routerLink="/dashboard"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: true }"
+          class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect>
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect>
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect>
+            <rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect>
+          </svg>
+          <span>Dashboard</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a
+          routerLink="/casos-de-prueba"
+          routerLinkActive="active"
+          class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M8 4.5h8"></path>
+            <path d="M8 3.5h8a1 1 0 0 1 1 1v2H7v-2a1 1 0 0 1 1-1Z"></path>
+            <rect x="5" y="5.5" width="14" height="15" rx="2"></rect>
+            <path d="m8.5 13 2 2 5-5"></path>
+          </svg>
+          <span>Casos de prueba</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a
+          routerLink="/dashboard"
+          class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4.5 19.5h15"></path>
+            <path d="M6.5 19V8l5.5-3 5.5 3v11"></path>
+            <path d="M9 10h.01M15 10h.01M9 13h.01M15 13h.01M10 19v-3h4v3"></path>
+          </svg>
+          <span>Planes de prueba</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a
+          routerLink="/ejecuciones-de-prueba"
+          routerLinkActive="active"
+          class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="8.5"></circle>
+            <path d="m10 8.5 5 3.5-5 3.5v-7Z"></path>
+          </svg>
+          <span>Ejecuciones de prueba</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a
+          routerLink="/dashboard"
+          class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M13.5 4.5a2 2 0 0 0-3 1.7 2 2 0 0 1-3.4 1.4 2 2 0 0 0-2.8 2.8 2 2 0 0 1-1.4 3.4 2 2 0 0 0 0 4 2 2 0 0 1 1.4 3.4 2 2 0 0 0 2.8 2.8 2 2 0 0 1 3.4 1.4 2 2 0 0 0 4 0 2 2 0 0 1 3.4-1.4 2 2 0 0 0 2.8-2.8 2 2 0 0 1 1.4-3.4 2 2 0 0 0 0-4 2 2 0 0 1-1.4-3.4 2 2 0 0 0-2.8-2.8 2 2 0 0 1-3.4-1.4"
+            ></path>
+            <path d="M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"></path>
+          </svg>
+          <span>Automatización</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a
+          routerLink="/dashboard"
+          class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
+        >
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 20V6.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2V20l-7-3.5L5 20Z"></path>
+            <path d="M9 8h6M9 11h6"></path>
+          </svg>
+          <span>Hitos</span>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <div class="sidebar-footer px-2 pt-3 border-top mt-auto">
+    <div class="account-menu-container">
+      <div class="account-footer d-flex align-items-center justify-content-between">
+        <span class="account-company fw-semibold">ProSystem S.A</span>
+        <button
+          class="account-menu-toggle d-inline-flex align-items-center justify-content-center rounded-2"
+          type="button"
+          aria-label="Abrir opciones de cuenta"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="menuCuentaAbierto()"
+          (click)="$event.stopPropagation(); alternarMenuCuenta()"
+        >
+          ⋯
+        </button>
+      </div>
+      @if (menuCuentaAbierto()) {
+        <div class="account-menu" role="menu" (click)="$event.stopPropagation()">
+          <a
+            routerLink="/administracion"
+            class="account-menu-item"
+            role="menuitem"
+            (click)="cerrarMenuCuenta()"
+          >
+            <svg
+              class="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3"></circle>
+              <path
+                d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1A1.7 1.7 0 0 0 4.2 12H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"
+              ></path>
+            </svg>
+            <span>Administración</span>
+          </a>
+          <a routerLink="/login" class="account-menu-item" role="menuitem" (click)="cerrarSesion()">
+            <svg
+              class="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 17l5-5-5-5"></path>
+              <path d="M15 12H3.5"></path>
+              <path d="M12 4.5h5.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H12"></path>
+            </svg>
+            <span>Cerrar sesión</span>
+          </a>
+        </div>
+      }
     </div>
-
-    <nav class="sidebar-nav flex-grow-1 px-1">
-      <div class="nav-section-label px-3 mb-2">MENÚ PRINCIPAL</div>
-      <ul class="nav nav-pills flex-column gap-1">
-        <li class="nav-item">
-          <a routerLink="/dashboard" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect>
-              <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect>
-              <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect>
-              <rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect>
-            </svg>
-            <span>Dashboard</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a routerLink="/casos-de-uso" routerLinkActive="active" class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M8 4.5h8"></path>
-              <path d="M8 3.5h8a1 1 0 0 1 1 1v2H7v-2a1 1 0 0 1 1-1Z"></path>
-              <rect x="5" y="5.5" width="14" height="15" rx="2"></rect>
-              <path d="m8.5 13 2 2 5-5"></path>
-            </svg>
-            <span>Casos de prueba</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a routerLink="/dashboard" class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4.5 19.5h15"></path>
-              <path d="M6.5 19V8l5.5-3 5.5 3v11"></path>
-              <path d="M9 10h.01M15 10h.01M9 13h.01M15 13h.01M10 19v-3h4v3"></path>
-            </svg>
-            <span>Planes de prueba</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a routerLink="/dashboard" class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="8.5"></circle>
-              <path d="m10 8.5 5 3.5-5 3.5v-7Z"></path>
-            </svg>
-            <span>Ejecuciones de prueba</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a routerLink="/dashboard" class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M13.5 4.5a2 2 0 0 0-3 1.7 2 2 0 0 1-3.4 1.4 2 2 0 0 0-2.8 2.8 2 2 0 0 1-1.4 3.4 2 2 0 0 0 0 4 2 2 0 0 1 1.4 3.4 2 2 0 0 0 2.8 2.8 2 2 0 0 1 3.4 1.4 2 2 0 0 0 4 0 2 2 0 0 1 3.4-1.4 2 2 0 0 0 2.8-2.8 2 2 0 0 1 1.4-3.4 2 2 0 0 0 0-4 2 2 0 0 1-1.4-3.4 2 2 0 0 0-2.8-2.8 2 2 0 0 1-3.4-1.4"></path>
-              <path d="M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"></path>
-            </svg>
-            <span>Automatización</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a routerLink="/dashboard" class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M5 20V6.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2V20l-7-3.5L5 20Z"></path>
-              <path d="M9 8h6M9 11h6"></path>
-            </svg>
-            <span>Hitos</span>
-          </a>
-        </li>
-      </ul>
-    </nav>
-
-    <div class="sidebar-footer px-2 pt-3 border-top mt-auto">
-      <a routerLink="/login" class="nav-link logout-link d-flex align-items-center gap-3 px-3 py-2 rounded-3 text-secondary">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M10 17l5-5-5-5"></path>
-          <path d="M15 12H3.5"></path>
-          <path d="M12 4.5h5.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H12"></path>
-        </svg>
-        <span>Cerrar Sesión</span>
-      </a>
-    </div>
+  </div>
 </aside>

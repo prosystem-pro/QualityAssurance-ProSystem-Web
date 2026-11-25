@@ -1,1 +1,199 @@
 /* You can add global styles to this file, and also import other style files */
+
+.administration-page .modal-backdrop-custom {
+  position: fixed;
+  z-index: 1080;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow-y: auto;
+  background: rgb(18 38 49 / 52%);
+  backdrop-filter: blur(4px);
+}
+
+.administration-page .admin-editor-modal {
+  width: min(100%, 590px);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid rgb(255 255 255 / 65%);
+  border-radius: 1rem;
+  box-shadow: 0 1.5rem 5rem rgb(13 35 48 / 28%);
+}
+
+.administration-page .admin-modal-wide {
+  width: min(100%, 790px);
+}
+
+.administration-page .modal-heading {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.2rem 1.5rem;
+  background: rgb(255 255 255 / 96%);
+  border-bottom: 1px solid #edf1f3;
+  backdrop-filter: blur(8px);
+}
+
+.administration-page .modal-heading h2 {
+  color: #234456;
+  font-weight: 700;
+}
+
+.administration-page .modal-description {
+  color: #718692;
+  font-size: 0.76rem;
+}
+
+.administration-page .icon-button {
+  display: inline-grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #607884;
+  background: #f2f6f7;
+  border: 1px solid #e4edef;
+  border-radius: 0.65rem;
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
+.administration-page .icon-button:hover {
+  color: #145f65;
+  background: #e7f3f2;
+}
+
+.administration-page .modal-body-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 1.35rem 1.5rem;
+}
+
+.administration-page .form-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.4rem;
+  color: #536d79;
+  font-size: 0.77rem;
+  font-weight: 650;
+}
+
+.administration-page .form-field.full-width {
+  grid-column: 1 / -1;
+}
+
+.administration-page .form-field small {
+  color: #80929b;
+  font-size: 0.7rem;
+  font-weight: 400;
+}
+
+.administration-page .form-field .form-control,
+.administration-page .form-field .form-select {
+  min-height: 2.55rem;
+  color: #294858;
+  border-color: #dfe8eb;
+  border-radius: 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.administration-page .form-field .form-control:focus,
+.administration-page .form-field .form-select:focus {
+  border-color: #8bc6c3;
+  box-shadow: 0 0 0 0.2rem rgb(20 125 131 / 11%);
+}
+
+.administration-page .module-selection-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.6rem;
+}
+
+.administration-page .module-selection-option {
+  display: flex;
+  min-height: 2.8rem;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0.8rem;
+  color: #385363;
+  background: #f8fafb;
+  border: 1px solid #e6edef;
+  border-radius: 0.65rem;
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+
+.administration-page .module-selection-option:hover {
+  border-color: #b7d8d6;
+}
+
+.administration-page .module-selection-option.selected {
+  color: #147d83;
+  background: #f0f8f8;
+  border-color: #8bc3c4;
+}
+
+.administration-page .module-selection-option .form-check-input {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.administration-page .modal-footer-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding: 1rem 1.5rem 1.2rem;
+  background: rgb(255 255 255 / 97%);
+  border-top: 1px solid #edf1f3;
+  backdrop-filter: blur(8px);
+}
+
+.administration-page .modal-footer-actions .btn {
+  min-width: 6.25rem;
+  min-height: 2.4rem;
+  border-radius: 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+@media (max-width: 767px) {
+  .administration-page .modal-backdrop-custom {
+    align-items: flex-start;
+    padding: 0.5rem;
+  }
+
+  .administration-page .admin-editor-modal {
+    max-height: calc(100vh - 1rem);
+  }
+
+  .administration-page .modal-heading,
+  .administration-page .modal-body-grid,
+  .administration-page .modal-footer-actions {
+    padding-right: 1rem;
+    padding-left: 1rem;
+  }
+
+  .administration-page .modal-body-grid {
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+  }
+
+  .administration-page .form-field.full-width {
+    grid-column: auto;
+  }
+}

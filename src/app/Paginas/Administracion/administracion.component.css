@@ -1,0 +1,212 @@
+:host {
+  --admin-ink: #17364b;
+  --admin-teal: #147d83;
+  display: block;
+  min-width: 0;
+}
+.administration-page {
+  max-width: 1800px;
+  margin: 0 auto;
+}
+.page-heading h1 {
+  color: var(--admin-ink);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+.eyebrow,
+.panel-kicker {
+  color: var(--admin-teal);
+  font-size: 0.66rem;
+  font-weight: 750;
+  letter-spacing: 0.13em;
+}
+.admin-heading-mark {
+  display: grid;
+  width: 3.75rem;
+  height: 3.75rem;
+  place-items: center;
+  color: #167a7f;
+  background: linear-gradient(145deg, #e6f4f2, #f3f8f8);
+  border: 1px solid #d5eae8;
+  border-radius: 1.15rem;
+  box-shadow: 0 0.7rem 1.8rem rgb(20 103 119 / 9%);
+}
+.admin-heading-mark svg {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+.admin-tabs {
+  width: fit-content;
+  max-width: 100%;
+  background: #edf3f4;
+  border: 1px solid #e4edef;
+  border-radius: 0.85rem;
+}
+.admin-tab {
+  padding: 0.62rem 0.95rem;
+  color: #59717e;
+  background: transparent;
+  border: 0;
+  border-radius: 0.62rem;
+  font-size: 0.83rem;
+  font-weight: 650;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+.admin-tab:hover:not(:disabled) {
+  color: var(--admin-teal);
+  background: rgb(255 255 255 / 65%);
+}
+.admin-tab.active {
+  color: #126d72;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(26 63 81 / 9%);
+}
+.admin-tab:focus-visible,
+.admin-create-button:focus-visible,
+.icon-button:focus-visible,
+.row-actions .btn:focus-visible {
+  outline: 3px solid rgb(20 125 131 / 25%);
+  outline-offset: 2px;
+}
+.admin-panel {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e3ecef;
+  border-radius: 1rem;
+  box-shadow: 0 0.75rem 2rem rgb(26 63 81 / 5%);
+}
+.panel-heading {
+  min-height: 6rem;
+  padding: 1.15rem 1.35rem;
+  background: linear-gradient(100deg, #fff, #fbfdfd);
+  border-bottom: 1px solid #edf1f3;
+}
+.panel-heading h2 {
+  margin-top: 0.2rem;
+  color: #234456;
+  font-weight: 700;
+}
+.panel-description {
+  color: #718692;
+  font-size: 0.78rem;
+}
+.admin-create-button {
+  display: inline-flex;
+  min-height: 2.45rem;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 0.65rem;
+  box-shadow: 0 0.35rem 0.8rem rgb(13 105 112 / 16%);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.admin-create-button span {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.admin-table {
+  margin: 0;
+  color: #385363;
+  font-size: 0.82rem;
+}
+.admin-table thead th {
+  padding: 0.82rem 1rem;
+  color: #758994;
+  background: #f7fafb;
+  border-bottom: 1px solid #e7eef0;
+  font-size: 0.66rem;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.admin-table tbody td {
+  padding: 0.9rem 1rem;
+  border-color: #edf1f3;
+  vertical-align: middle;
+}
+.admin-table tbody tr {
+  transition: background-color 0.15s;
+}
+.admin-table tbody tr:hover {
+  background: #f8fbfb;
+}
+.admin-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.admin-table td small {
+  color: #8a9ba4;
+  font-size: 0.68rem;
+}
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+.row-actions .btn {
+  min-width: 4.5rem;
+  border-radius: 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.status-chip {
+  display: inline-flex;
+  padding: 0.24rem 0.62rem;
+  color: #19745d;
+  background: #e8f6f0;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 650;
+}
+.status-chip.inactive {
+  color: #75838a;
+  background: #eef1f2;
+}
+.empty-state,
+.admin-loading {
+  padding: 2.5rem 1rem !important;
+  color: #80929b !important;
+  text-align: center;
+}
+.admin-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+}
+@media (max-width: 575px) {
+  .administration-page {
+    padding: 1rem !important;
+  }
+  .admin-heading-mark {
+    width: 3rem;
+    height: 3rem;
+  }
+  .admin-tabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .admin-tab {
+    flex: 0 0 auto;
+    padding: 0.58rem 0.7rem;
+    font-size: 0.76rem;
+  }
+  .panel-heading {
+    align-items: flex-start !important;
+    padding: 1rem;
+  }
+  .panel-heading .admin-create-button {
+    width: 100%;
+    justify-content: center;
+  }
+  .admin-table tbody td,
+  .admin-table thead th {
+    padding-right: 0.7rem;
+    padding-left: 0.7rem;
+  }
+}

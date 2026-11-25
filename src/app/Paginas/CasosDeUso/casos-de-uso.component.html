@@ -65,15 +65,20 @@
           <span class="folder-count">{{ casos().length }}</span>
         </button>
         <div class="folder-list">
-          @for (carpeta of carpetasOrdenadas(); track carpeta.CodigoCarpeta) {
+          @for (carpeta of carpetasVisibles(); track carpeta.CodigoCarpeta) {
             <button
               type="button"
               class="folder-option"
               [class.selected]="carpetaSeleccionada() === carpeta.CodigoCarpeta"
               [style.padding-left.rem]="1 + obtenerProfundidad(carpeta) * 0.75"
-              (click)="seleccionarCarpeta(carpeta.CodigoCarpeta)"
+              [attr.aria-expanded]="codigosConHijos().has(carpeta.CodigoCarpeta!) ? !carpetasCerradas().has(carpeta.CodigoCarpeta!) : null"
+              (click)="seleccionarCarpeta(carpeta.CodigoCarpeta); alternarCarpeta(carpeta.CodigoCarpeta)"
             >
+              <span aria-hidden="true">{{ codigosConHijos().has(carpeta.CodigoCarpeta!) ? (carpetasCerradas().has(carpeta.CodigoCarpeta!) ? '▸' : '▾') : '·' }}</span>
               <span class="folder-glyph" aria-hidden="true">▰</span>
+              @if (carpeta.CodigoExterno) {
+                <strong>{{ carpeta.CodigoExterno }}</strong>
+              }
               <span class="flex-grow-1 text-start text-truncate">{{ carpeta.NombreCarpeta }}</span>
               <span class="folder-count">{{ obtenerCantidadCasos(carpeta.CodigoCarpeta) }}</span>
             </button>
@@ -88,7 +93,16 @@
         <div class="panel-heading cases-toolbar">
           <div>
             <h2 class="h5 mb-1">
-              {{ carpetaSeleccionada() === null ? 'Todos los casos' : obtenerNombreCarpeta(carpetaSeleccionada()!) }}
+              @if (carpetaSeleccionada() === null) {
+                Todos los casos
+              } @else if (carpetaSeleccionadaActual(); as carpeta) {
+                @if (carpeta.CodigoExterno) {
+                  <strong>{{ carpeta.CodigoExterno }}</strong>&nbsp;
+                }
+                {{ carpeta.NombreCarpeta }}
+              } @else {
+                {{ obtenerNombreCarpeta(carpetaSeleccionada()!) }}
+              }
             </h2>
             <span class="small text-secondary">{{ casosFiltrados().length }} casos de prueba</span>
           </div>
@@ -97,7 +111,7 @@
             <input
               type="search"
               aria-label="Buscar casos de prueba"
-              placeholder="Buscar por título o etiqueta"
+              placeholder="Buscar por título"
               [ngModel]="busqueda()"
               (ngModelChange)="busqueda.set($event)"
               [ngModelOptions]="{standalone: true}"
@@ -113,29 +127,40 @@
               <thead>
                 <tr>
                   <th scope="col">Caso de prueba</th>
-                  <th scope="col">Prioridad</th>
-                  <th scope="col">Estado</th>
-                  <th scope="col">Tipo</th>
+                  @if (carpetaSeleccionada() === null) {
+                    <th scope="col">Carpeta</th>
+                  }
+                  <th scope="col">Creado por</th>
+                  <th scope="col">Ejecución</th>
                   <th scope="col" class="text-end">Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 @for (caso of casosFiltrados(); track caso.CodigoCasoPrueba) {
-                  <tr>
+                  <tr class="case-row" (click)="casoResumen.set(caso)">
                     <td>
-                      <div class="case-title">{{ caso.Titulo }}</div>
-                      <div class="case-subtitle text-truncate">{{ caso.Descripcion || 'Sin descripción' }}</div>
-                      @if (caso.Etiquetas) {
-                        <div class="case-tags">{{ caso.Etiquetas }}</div>
-                      }
+                      <button class="btn btn-link text-decoration-none text-start p-0 case-title" type="button" (click)="$event.stopPropagation(); casoResumen.set(caso)">
+                        @if (caso.CodigoExterno) {
+                          <strong>{{ caso.CodigoExterno }}</strong>&nbsp;
+                        }
+                        {{ caso.Titulo }}
+                      </button>
                     </td>
-                    <td><span class="meta-chip">{{ obtenerNombrePrioridad(caso.CodigoPrioridad) }}</span></td>
-                    <td><span class="status-chip" [class.inactive]="caso.Estatus !== 1">{{ obtenerNombreEstado(caso.CodigoEstadoCaso) }}</span></td>
-                    <td>{{ obtenerNombreTipo(caso.CodigoTipoPrueba) }}</td>
+                    @if (carpetaSeleccionada() === null) {
+                      <td>
+                        @if (carpetasPorCodigo().get(caso.CodigoCarpeta); as carpeta) {
+                          <strong>{{ carpeta.CodigoExterno }}</strong> {{ carpeta.NombreCarpeta }}
+                        } @else {
+                          {{ obtenerNombreCarpeta(caso.CodigoCarpeta) }}
+                        }
+                      </td>
+                    }
+                    <td>{{ caso.NombreUsuario ?? '—' }}</td>
+                    <td><span class="meta-chip">No ejecutado</span></td>
                     <td>
                       <div class="row-actions justify-content-end">
-                        <button class="icon-button" type="button" title="Editar caso" aria-label="Editar caso" (click)="editarCaso(caso)">✎</button>
-                        <button class="icon-button danger" type="button" title="Eliminar caso" aria-label="Eliminar caso" (click)="confirmarEliminarCaso(caso)">×</button>
+                        <button class="icon-button" type="button" title="Editar caso" aria-label="Editar caso" (click)="$event.stopPropagation(); editarCaso(caso)">✎</button>
+                        <button class="icon-button danger" type="button" title="Eliminar caso" aria-label="Eliminar caso" (click)="$event.stopPropagation(); confirmarEliminarCaso(caso)">×</button>
                       </div>
                     </td>
                   </tr>
@@ -169,10 +194,10 @@
       <div class="table-responsive">
         <table class="table cases-table align-middle mb-0">
           <thead>
-            <tr><th scope="col" aria-label="Reordenar"></th><th scope="col">Nombre</th><th scope="col">Carpeta superior</th><th scope="col">Posición</th><th scope="col">Estado</th><th scope="col" class="text-end">Acciones</th></tr>
+            <tr><th scope="col" aria-label="Reordenar"></th><th scope="col">Nombre</th><th scope="col">Carpeta superior</th><th scope="col">Posición</th><th scope="col" class="text-end">Acciones</th></tr>
           </thead>
           <tbody>
-            @for (carpeta of carpetasOrdenadas(); track carpeta.CodigoCarpeta) {
+            @for (carpeta of carpetasVisibles(); track carpeta.CodigoCarpeta) {
               <tr
                 [class.folder-dragging]="carpetaArrastrada()?.CodigoCarpeta === carpeta.CodigoCarpeta"
                 [class.folder-drop-target]="carpetaSobrevolada() === carpeta.CodigoCarpeta"
@@ -190,10 +215,25 @@
                     (dragend)="finalizarArrastreCarpeta()"
                   >⠿</span>
                 </td>
-                <td><span [style.padding-left.rem]="obtenerProfundidad(carpeta) * 1.25">▰ &nbsp;{{ carpeta.NombreCarpeta }}</span></td>
+                <td>
+                  <div [style.padding-left.rem]="obtenerProfundidad(carpeta) * 1.25">
+                    @if (codigosConHijos().has(carpeta.CodigoCarpeta!)) {
+                      <button
+                        class="btn btn-link btn-sm text-decoration-none text-start text-reset p-0"
+                        type="button"
+                        [attr.aria-expanded]="!carpetasCerradas().has(carpeta.CodigoCarpeta!)"
+                        (click)="alternarCarpeta(carpeta.CodigoCarpeta)"
+                      >
+                        <span aria-hidden="true">{{ carpetasCerradas().has(carpeta.CodigoCarpeta!) ? '▸' : '▾' }}</span>
+                        <strong>{{ carpeta.CodigoExterno }}</strong> ▰ {{ carpeta.NombreCarpeta }}
+                      </button>
+                    } @else {
+                      <span>· <strong>{{ carpeta.CodigoExterno }}</strong> ▰ {{ carpeta.NombreCarpeta }}</span>
+                    }
+                  </div>
+                </td>
                 <td>{{ carpeta.CodigoCarpetaPadre ? obtenerNombreCarpeta(carpeta.CodigoCarpetaPadre) : 'Raíz' }}</td>
                 <td>{{ carpeta.Orden ?? '—' }}</td>
-                <td><span class="status-chip" [class.inactive]="carpeta.Estatus !== 1">{{ carpeta.Estatus === 1 ? 'Activa' : 'Inactiva' }}</span></td>
                 <td>
                   <div class="row-actions justify-content-end">
                     <button class="icon-button" type="button" title="Editar carpeta" aria-label="Editar carpeta" (click)="editarCarpeta(carpeta)">✎</button>
@@ -202,7 +242,7 @@
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="6"><div class="empty-state compact">Aún no hay carpetas creadas.</div></td></tr>
+              <tr><td colspan="5"><div class="empty-state compact">Aún no hay carpetas creadas.</div></td></tr>
             }
           </tbody>
         </table>
@@ -262,6 +302,90 @@
   }
 </section>
 
+@if (casoResumen(); as caso) {
+  <div class="modal-backdrop-custom" (click)="casoResumen.set(null)">
+    <section class="editor-modal case-editor" role="dialog" aria-modal="true" aria-labelledby="case-summary-title" (click)="$event.stopPropagation()">
+      <header class="modal-heading align-items-start gap-3">
+        <div>
+          <div class="eyebrow mb-2">CASO DE PRUEBA <span class="text-secondary ms-2">{{ caso.CodigoExterno }}</span></div>
+          <h2 id="case-summary-title" class="h5 mb-2">{{ caso.Titulo }}</h2>
+          <div class="small text-secondary">
+            {{ obtenerNombreCarpeta(caso.CodigoCarpeta) }} · Creado por {{ caso.NombreUsuario ?? '—' }}
+          </div>
+        </div>
+        <button class="icon-button" type="button" aria-label="Cerrar resumen" (click)="casoResumen.set(null)">×</button>
+      </header>
+      <div class="p-3 p-sm-4">
+        <section aria-labelledby="case-info-title" class="mb-4">
+          <h3 id="case-info-title" class="h6 case-title mb-3">Información general</h3>
+          <dl class="row g-3 bg-light rounded-3 p-3 mx-0 mb-0">
+            <div class="col-6 col-md-4">
+              <dt class="small text-secondary fw-normal">Prioridad</dt>
+              <dd class="small fw-semibold text-body mb-0">{{ obtenerNombrePrioridad(caso.CodigoPrioridad) }}</dd>
+            </div>
+            <div class="col-6 col-md-4">
+              <dt class="small text-secondary fw-normal">Tipo de prueba</dt>
+              <dd class="small fw-semibold text-body mb-0">{{ obtenerNombreTipo(caso.CodigoTipoPrueba) }}</dd>
+            </div>
+            <div class="col-6 col-md-4">
+              <dt class="small text-secondary fw-normal">Estado del caso</dt>
+              <dd class="small fw-semibold text-body mb-0">{{ obtenerNombreEstado(caso.CodigoEstadoCaso) }}</dd>
+            </div>
+            <div class="col-6 col-md-4">
+              <dt class="small text-secondary fw-normal">Ejecución</dt>
+              <dd class="small fw-semibold text-body mb-0">No ejecutado</dd>
+            </div>
+            <div class="col-6 col-md-4">
+              <dt class="small text-secondary fw-normal">Plantilla</dt>
+              <dd class="small fw-semibold text-body mb-0">{{ caso.TipoPlantilla === TipoPlantilla.Bdd ? 'BDD' : 'Pasos tradicionales' }}</dd>
+            </div>
+            <div class="col-6 col-md-4">
+              <dt class="small text-secondary fw-normal">Tiempo estimado</dt>
+              <dd class="small fw-semibold text-body mb-0">{{ caso.TiempoEstimadoMinutos == null ? '—' : caso.TiempoEstimadoMinutos + ' min' }}</dd>
+            </div>
+          </dl>
+        </section>
+        <section aria-labelledby="case-preconditions-title" class="mb-4">
+          <h3 id="case-preconditions-title" class="h6 case-title mb-2">Precondiciones</h3>
+          <p class="summary-text small text-body mb-0">{{ caso.Precondiciones || 'Sin precondiciones' }}</p>
+        </section>
+        @if (caso.TipoPlantilla === TipoPlantilla.Bdd) {
+          <section aria-labelledby="case-scenario-title">
+            <h3 id="case-scenario-title" class="h6 case-title mb-2">Escenario BDD</h3>
+            <p class="summary-text small text-body bg-light rounded-3 p-3 mb-0">{{ caso.EscenarioBdd || 'Sin escenario BDD' }}</p>
+          </section>
+        } @else {
+          <section aria-labelledby="case-steps-title">
+            <h3 id="case-steps-title" class="h6 case-title mb-3">Pasos</h3>
+            <ol class="list-unstyled d-grid gap-2 mb-0">
+              @for (paso of caso.Pasos; track $index; let i = $index) {
+                <li class="border rounded-3 p-3 d-flex align-items-start gap-3">
+                  <span class="meta-chip">{{ i + 1 }}</span>
+                  <div class="row g-3 flex-grow-1">
+                    <div class="col-12 col-sm-6">
+                      <div class="small text-secondary mb-1">Acción</div>
+                      <div class="summary-text small text-body">{{ paso.Accion }}</div>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                      <div class="small text-secondary mb-1">Resultado esperado</div>
+                      <div class="summary-text small text-body">{{ paso.ResultadoEsperado || '—' }}</div>
+                    </div>
+                  </div>
+                </li>
+              } @empty {
+                <li class="small text-secondary">Sin pasos.</li>
+              }
+            </ol>
+          </section>
+        }
+      </div>
+      <footer class="modal-footer-actions">
+        <button class="btn btn-light" type="button" (click)="casoResumen.set(null)">Cerrar</button>
+      </footer>
+    </section>
+  </div>
+}
+
 @if (mostrarFormularioCaso()) {
   <div class="modal-backdrop-custom" (click)="mostrarFormularioCaso.set(false)">
     <section class="editor-modal case-editor" role="dialog" aria-modal="true" aria-labelledby="case-modal-title" (click)="$event.stopPropagation()">
@@ -273,9 +397,6 @@
         <div class="modal-body-grid">
           <label class="form-field full-width">Título
             <input class="form-control" name="titulo" [(ngModel)]="formularioCaso.Titulo" maxlength="256" required />
-          </label>
-          <label class="form-field full-width">Descripción
-            <textarea class="form-control" name="descripcion" [(ngModel)]="formularioCaso.Descripcion" rows="2"></textarea>
           </label>
           <label class="form-field">Carpeta
             <select class="form-select" name="carpeta" [(ngModel)]="formularioCaso.CodigoCarpeta" required>
@@ -297,23 +418,76 @@
               @for (estado of estadosCaso(); track estado.CodigoEstadoCaso) { <option [ngValue]="estado.CodigoEstadoCaso">{{ estado.NombreEstadoCaso }}</option> }
             </select>
           </label>
+          <label class="form-field">Plantilla
+            <select class="form-select" name="plantilla" [(ngModel)]="formularioCaso.TipoPlantilla">
+              <option [ngValue]="TipoPlantilla.Tradicional">Pasos tradicionales</option>
+              <option [ngValue]="TipoPlantilla.Bdd">BDD (Dado / Cuando / Entonces)</option>
+            </select>
+          </label>
+          <label class="form-field">Tiempo estimado (minutos)
+            <input
+              class="form-control"
+              type="number"
+              name="tiempoEstimado"
+              [(ngModel)]="formularioCaso.TiempoEstimadoMinutos"
+              min="0"
+              step="1"
+            />
+          </label>
           <label class="form-field full-width">Precondiciones
             <textarea class="form-control" name="precondiciones" [(ngModel)]="formularioCaso.Precondiciones" rows="2"></textarea>
           </label>
-          <label class="form-field full-width">Pasos
-            <textarea class="form-control" name="pasos" [(ngModel)]="formularioCaso.Pasos" rows="4" required></textarea>
-          </label>
-          <label class="form-field full-width">Resultado esperado
-            <textarea class="form-control" name="resultado" [(ngModel)]="formularioCaso.ResultadoEsperado" rows="3" required></textarea>
-          </label>
-          <label class="form-field">Etiquetas
-            <input class="form-control" name="etiquetas" [(ngModel)]="formularioCaso.Etiquetas" maxlength="512" placeholder="Regresión, acceso…" />
-          </label>
-          <label class="form-field">Estado del registro
-            <select class="form-select" name="estatusCaso" [(ngModel)]="formularioCaso.Estatus">
-              <option [ngValue]="1">Activo</option><option [ngValue]="2">Inactivo</option>
-            </select>
-          </label>
+          @if (formularioCaso.TipoPlantilla === TipoPlantilla.Bdd) {
+            <label class="form-field full-width">Escenario BDD
+              <textarea
+                class="form-control"
+                name="escenarioBdd"
+                [(ngModel)]="formularioCaso.EscenarioBdd"
+                rows="6"
+                placeholder="Dado que...&#10;Cuando...&#10;Entonces..."
+              ></textarea>
+            </label>
+          } @else {
+            <div class="form-field full-width steps-editor">
+              <div class="steps-heading">
+                <span>Pasos</span>
+              </div>
+              @for (paso of formularioCaso.Pasos; track $index; let i = $index) {
+                <div class="step-editor-row">
+                  <span class="step-number">{{ i + 1 }}</span>
+                  <input
+                    class="form-control step-input"
+                    type="text"
+                    [name]="'accionPaso' + i"
+                    [(ngModel)]="paso.Accion"
+                    [attr.aria-label]="'Acción del paso ' + (i + 1)"
+                    placeholder="Describe qué se hace"
+                    required
+                  />
+                  <input
+                    class="form-control step-input expected-result"
+                    type="text"
+                    [name]="'resultadoPaso' + i"
+                    [(ngModel)]="paso.ResultadoEsperado"
+                    [attr.aria-label]="'Resultado esperado del paso ' + (i + 1)"
+                    placeholder="Resultado esperado (opcional)"
+                  />
+                  <button
+                    class="icon-button danger remove-step"
+                    type="button"
+                    [attr.aria-label]="'Eliminar paso ' + (i + 1)"
+                    title="Eliminar paso"
+                    (click)="eliminarPasoCaso(i)"
+                  >×</button>
+                </div>
+              } @empty {
+                <p class="empty-note mb-0">Aún no hay pasos. Puedes agregarlos o guardar el caso sin pasos.</p>
+              }
+              <div class="steps-add">
+                <button class="btn btn-sm btn-outline-secondary" type="button" (click)="agregarPasoCaso()">＋ Agregar paso</button>
+              </div>
+            </div>
+          }
         </div>
         <footer class="modal-footer-actions">
           <button class="btn btn-light" type="button" (click)="mostrarFormularioCaso.set(false)">Cancelar</button>
@@ -342,13 +516,6 @@
               @for (carpeta of obtenerCarpetasPadreDisponibles(); track carpeta.CodigoCarpeta) { <option [ngValue]="carpeta.CodigoCarpeta">{{ carpeta.NombreCarpeta }}</option> }
             </select>
           </label>
-          @if (carpetaEnEdicion() !== null) {
-            <label class="form-field">Estado
-              <select class="form-select" name="estatusCarpeta" [(ngModel)]="formularioCarpeta.Estatus">
-                <option [ngValue]="1">Activa</option><option [ngValue]="2">Inactiva</option>
-              </select>
-            </label>
-          }
         </div>
         <footer class="modal-footer-actions">
           <button class="btn btn-light" type="button" (click)="mostrarFormularioCarpeta.set(false)">Cancelar</button>

@@ -1,0 +1,443 @@
+<section class="executions-page p-3 p-lg-4 p-xxl-4">
+  <header class="page-heading d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+    <div>
+      <div class="eyebrow mb-2">GESTIÓN DE CALIDAD</div>
+      <h1 class="h2 mb-1">Ejecuciones de prueba</h1>
+      <p class="text-secondary mb-0">Registra resultados y da seguimiento a cada corrida de pruebas.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-outline-secondary" type="button" (click)="mostrarCatalogoResultados.set(true)">
+        Administrar resultados
+      </button>
+      <button class="btn btn-primary" type="button" (click)="abrirNuevaEjecucion()" [disabled]="cargando()">
+        ＋ Nueva ejecución
+      </button>
+    </div>
+  </header>
+
+  @if (errorCarga()) {
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
+      <span>{{ errorCarga() }}</span>
+      <button class="btn btn-sm btn-outline-secondary" type="button" (click)="cargarDatos()">Reintentar</button>
+    </div>
+  }
+
+  <div class="execution-layout">
+    <aside class="panel-card execution-sidebar" aria-label="Listado de ejecuciones">
+      <div class="panel-heading execution-sidebar-heading">
+        <div>
+          <h2 class="h5 mb-1">Ejecuciones</h2>
+          <span class="small text-secondary">{{ ejecuciones().length }} registros</span>
+        </div>
+      </div>
+      @if (cargando() && ejecuciones().length === 0) {
+        <div class="loading-state"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Cargando ejecuciones…</div>
+      } @else if (ejecuciones().length > 0) {
+        <nav class="execution-list d-grid gap-1 p-2" aria-label="Seleccionar ejecución">
+          @for (ejecucion of ejecuciones(); track ejecucion.CodigoEjecucionPrueba) {
+            <button
+              class="execution-item-select d-block w-100 px-2 py-1 text-start text-body text-truncate border rounded-3 bg-white"
+              type="button"
+              [class.selected]="ejecucionSeleccionada()?.CodigoEjecucionPrueba === ejecucion.CodigoEjecucionPrueba"
+              [attr.aria-current]="ejecucionSeleccionada()?.CodigoEjecucionPrueba === ejecucion.CodigoEjecucionPrueba ? 'true' : null"
+              [title]="(ejecucion.CodigoExterno ? ejecucion.CodigoExterno + ' - ' : '') + ejecucion.NombreEjecucionPrueba"
+              (click)="seleccionarEjecucion(ejecucion)"
+            >
+                <span class="fw-semibold">
+                  @if (ejecucion.CodigoExterno) { <strong>{{ ejecucion.CodigoExterno }}</strong> }
+                  {{ ejecucion.CodigoExterno ? ' - ' : '' }}{{ ejecucion.NombreEjecucionPrueba }}
+                </span>
+            </button>
+          }
+        </nav>
+      } @else {
+        <div class="text-secondary text-center p-4">Aún no hay ejecuciones para esta empresa.</div>
+      }
+    </aside>
+
+    <div class="execution-main">
+      @if (ejecucionSeleccionada(); as ejecucion) {
+        <section class="panel-card execution-content">
+      <div class="panel-heading d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+          <div class="eyebrow mb-1">DETALLE DE EJECUCIÓN</div>
+          <h2 class="h5 mb-1">
+            @if (ejecucion.CodigoExterno) { <strong>{{ ejecucion.CodigoExterno }}</strong> }
+            {{ ejecucion.NombreEjecucionPrueba }}
+          </h2>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="small text-secondary">{{ ejecucion.NombreUsuario ?? '—' }} · {{ textoFecha(ejecucion.FechaEjecucion ?? ejecucion.FechaCreacion) }}</span>
+            <span class="badge" [class.text-bg-success]="finalizada()" [class.text-bg-warning]="!finalizada()">{{ nombreEstadoEjecucion(ejecucion.CodigoEstadoEjecucion) }}</span>
+            <span class="small text-secondary">{{ detalles().length }} casos</span>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-outline-secondary" type="button" aria-label="Editar ejecución" title="Editar ejecución" (click)="editarEjecucion(ejecucion)">✎</button>
+          <button class="btn btn-sm btn-outline-danger" type="button" aria-label="Eliminar ejecución" title="Eliminar ejecución" (click)="eliminarEjecucion(ejecucion)">×</button>
+          @if (!finalizada()) {
+            <button class="btn btn-sm btn-primary" type="button" (click)="abrirSeleccionCasos()" [disabled]="cargandoDetalle()">
+              ＋ Agregar casos
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (finalizada()) {
+        <div class="alert alert-info mx-3 mx-lg-4 mt-3 mb-0">Esta ejecución está finalizada; sus resultados ya no se pueden modificar.</div>
+      }
+      @if (resumenAgregados(); as resumen) {
+        <div class="alert alert-info mx-3 mx-lg-4 mt-3 mb-0" role="status">
+          {{ resumen.TotalCreados }} casos agregados; {{ resumen.TotalOmitidos }} ya estaban en la ejecución.
+          @if (resumen.CodigosCasoOmitidos.length > 0) { Códigos omitidos: {{ resumen.CodigosCasoOmitidos.join(', ') }}. }
+        </div>
+      }
+      @if (cargandoDetalle()) {
+        <div class="loading-state"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Cargando resultados…</div>
+      } @else if (detalles().length > 0) {
+        <div class="execution-details p-3 p-lg-4">
+          @for (grupo of gruposDetalles(); track grupo.codigo) {
+            <section class="folder-group" [style.margin-left.px]="grupo.profundidad * 20">
+              <h3 class="folder-heading">
+                <span aria-hidden="true">▰</span>
+                @if (grupo.codigoExterno) { <strong>{{ grupo.codigoExterno }}</strong> }
+                {{ grupo.nombre }}
+              </h3>
+              @for (detalle of grupo.detalles; track detalle.CodigoEjecucionPruebaDetalle) {
+                <ng-container *ngTemplateOutlet="tarjetaDetalle; context: { $implicit: detalle }"></ng-container>
+              }
+            </section>
+          }
+          @if (detallesSinCarpeta().length > 0) {
+            <section class="folder-group">
+              <h3 class="folder-heading">Carpeta no disponible</h3>
+              @for (detalle of detallesSinCarpeta(); track detalle.CodigoEjecucionPruebaDetalle) {
+                <ng-container *ngTemplateOutlet="tarjetaDetalle; context: { $implicit: detalle }"></ng-container>
+              }
+            </section>
+          }
+          <ng-template #tarjetaDetalle let-detalle>
+            <article class="detail-card">
+              <header class="detail-heading">
+                <div>
+                  <h3 class="h6 mb-1">
+                    @if (detalle.CasoPrueba?.CodigoExterno) { <strong>{{ detalle.CasoPrueba?.CodigoExterno }}</strong> }
+                    {{ detalle.CasoPrueba?.Titulo ?? 'Caso de prueba' }}
+                  </h3>
+                  <span class="small text-secondary">Ejecutado por {{ detalle.NombreUsuario ?? '—' }}</span>
+                </div>
+                <span class="badge text-bg-light">{{ detalle.Resultado?.Nombre ?? nombreResultado(detalle.CodigoResultado) }}</span>
+              </header>
+              @if (detalle.Comentario || detalle.ResultadoReal || detalle.EnlaceDefecto || detalle.TiempoEjecucionSegundos != null) {
+                <div class="detail-facts">
+                  @if (detalle.TiempoEjecucionSegundos != null) { <span>{{ detalle.TiempoEjecucionSegundos }} s</span> }
+                  @if (detalle.Comentario) { <span>{{ detalle.Comentario }}</span> }
+                  @if (detalle.ResultadoReal) { <span><strong>Resultado real:</strong> {{ detalle.ResultadoReal }}</span> }
+                  @if (detalle.EnlaceDefecto) { <a [href]="detalle.EnlaceDefecto" target="_blank" rel="noopener noreferrer">Ver defecto</a> }
+                </div>
+              }
+              @if ((detalle.Pasos?.length ?? 0) > 0) {
+                <div class="step-results">
+                  @for (paso of detalle.Pasos; track paso.CodigoEjecucionPruebaPaso) {
+                    <div class="step-result">
+                      <span class="badge rounded-circle bg-light text-secondary">{{ paso.Orden }}</span>
+                      <div class="step-result-content">
+                        <div class="small text-secondary">Acción original</div>
+                        <div>{{ paso.PasoOriginal?.Accion ?? paso.AccionRealizada ?? '—' }}</div>
+                        @if (paso.AccionRealizada) {
+                          <div class="small text-secondary mt-2">Acción realizada</div>
+                          <div>{{ paso.AccionRealizada }}</div>
+                        }
+                        @if (paso.ResultadoObtenido) {
+                          <div class="small text-secondary mt-2">Resultado obtenido</div>
+                          <div>{{ paso.ResultadoObtenido }}</div>
+                        }
+                      </div>
+                      <span class="badge text-bg-light">{{ paso.Resultado?.Nombre ?? nombreResultado(paso.CodigoResultado) }}</span>
+                    </div>
+                  }
+                </div>
+              }
+              @if (!finalizada()) {
+                <footer class="detail-actions">
+                  <button class="btn btn-sm btn-outline-secondary" type="button" (click)="editarDetalle(detalle)">Editar resultado</button>
+                  <button class="btn btn-sm btn-outline-danger" type="button" (click)="eliminarDetalle(detalle)">Quitar caso</button>
+                </footer>
+              }
+            </article>
+          </ng-template>
+        </div>
+      } @else {
+        <div class="text-secondary text-center p-4">Aún no se han agregado casos a esta ejecución.</div>
+      }
+        </section>
+      } @else {
+        <section class="panel-card execution-placeholder d-flex flex-column align-items-center justify-content-center p-4 text-center">
+          <div class="text-primary fs-2" aria-hidden="true">▤</div>
+          <h2 class="h5 mb-2">Selecciona una ejecución</h2>
+          <p class="text-secondary mb-0">Elige una ejecución en el panel lateral para ver sus carpetas y casos.</p>
+        </section>
+      }
+    </div>
+  </div>
+</section>
+
+@if (mostrarSeleccionCasos()) {
+  <div class="modal-backdrop-custom">
+    <section class="editor-modal detail-editor" role="dialog" aria-modal="true" aria-labelledby="selection-modal-title">
+      <header class="modal-heading">
+        <div><span class="eyebrow">EJECUCIÓN DE PRUEBA</span><h2 id="selection-modal-title" class="h5 mt-1 mb-0">Agregar casos</h2></div>
+        <button class="btn btn-sm btn-outline-secondary" type="button" aria-label="Cerrar" [disabled]="guardandoSeleccion()" (click)="mostrarSeleccionCasos.set(false)">×</button>
+      </header>
+      <div class="p-3 p-lg-4">
+        <p class="small text-secondary">Selecciona carpetas o casos. Los casos ya agregados no aparecen. Los nuevos se registrarán como no ejecutados.</p>
+        @if (casosDisponibles().length === 0) {
+          <p class="text-secondary">No hay casos disponibles para agregar.</p>
+        } @else {
+          <div class="selection-tree">
+            @for (carpeta of carpetasVisiblesSeleccion(); track carpeta.codigo) {
+              <div class="selection-folder" [style.margin-left.px]="carpeta.profundidad * 20">
+                <div class="selection-folder-heading">
+                  <button class="tree-toggle" type="button" (click)="alternarCarpetaSeleccion(carpeta.codigo)"
+                    [attr.aria-expanded]="!carpetasCerradasSeleccion().has(carpeta.codigo)"
+                    [attr.aria-label]="(carpetasCerradasSeleccion().has(carpeta.codigo) ? 'Expandir ' : 'Contraer ') + carpeta.nombre">
+                    {{ carpetasCerradasSeleccion().has(carpeta.codigo) ? '▸' : '▾' }}
+                  </button>
+                  <label class="selection-label">
+                    <input #seleccionCarpeta type="checkbox" class="form-check-input"
+                      [checked]="casosEnCarpeta(carpeta.codigo).length > 0 && cantidadSeleccionada(carpeta.codigo) === casosEnCarpeta(carpeta.codigo).length"
+                      [indeterminate]="cantidadSeleccionada(carpeta.codigo) > 0 && cantidadSeleccionada(carpeta.codigo) < casosEnCarpeta(carpeta.codigo).length"
+                      [disabled]="casosEnCarpeta(carpeta.codigo).length === 0 || guardandoSeleccion()"
+                      (change)="seleccionarCarpeta(carpeta.codigo, seleccionCarpeta.checked)" />
+                    <span aria-hidden="true">▰</span>
+                    <span>@if (carpeta.codigoExterno) { <strong>{{ carpeta.codigoExterno }}</strong> } {{ carpeta.nombre }}</span>
+                  </label>
+                  <span class="small text-secondary ms-auto">{{ cantidadSeleccionada(carpeta.codigo) }}/{{ casosEnCarpeta(carpeta.codigo).length }}</span>
+                </div>
+                @if (!carpetasCerradasSeleccion().has(carpeta.codigo)) {
+                  @for (caso of casosDirectos(carpeta.codigo); track caso.CodigoCasoPrueba) {
+                    <label class="selection-case">
+                      <input #seleccionCaso type="checkbox" class="form-check-input"
+                        [checked]="caso.CodigoCasoPrueba !== undefined && casosSeleccionados().has(caso.CodigoCasoPrueba)"
+                        [disabled]="guardandoSeleccion()" (change)="seleccionarCaso(caso.CodigoCasoPrueba, seleccionCaso.checked)" />
+                      <span>@if (caso.CodigoExterno) { <strong>{{ caso.CodigoExterno }}</strong> } {{ caso.Titulo }}</span>
+                    </label>
+                  }
+                }
+              </div>
+            }
+            @if (casosSinCarpeta().length > 0) {
+              <div class="selection-folder">
+                <div class="selection-folder-heading">Carpeta no disponible</div>
+                @for (caso of casosSinCarpeta(); track caso.CodigoCasoPrueba) {
+                  <label class="selection-case">
+                    <input #seleccionCaso type="checkbox" class="form-check-input"
+                      [checked]="caso.CodigoCasoPrueba !== undefined && casosSeleccionados().has(caso.CodigoCasoPrueba)"
+                      [disabled]="guardandoSeleccion()" (change)="seleccionarCaso(caso.CodigoCasoPrueba, seleccionCaso.checked)" />
+                    <span>@if (caso.CodigoExterno) { <strong>{{ caso.CodigoExterno }}</strong> } {{ caso.Titulo }}</span>
+                  </label>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+      <footer class="modal-footer-actions">
+        <span class="small text-secondary me-auto align-self-center">{{ casosSeleccionados().size }} seleccionados</span>
+        <button class="btn btn-light" type="button" [disabled]="guardandoSeleccion()" (click)="mostrarSeleccionCasos.set(false)">Cancelar</button>
+        <button class="btn btn-primary" type="button" [disabled]="guardandoSeleccion() || casosSeleccionados().size === 0" (click)="agregarCasosSeleccionados()">Agregar casos</button>
+      </footer>
+    </section>
+  </div>
+}
+
+@if (mostrarCatalogoResultados()) {
+  <div class="modal-backdrop-custom">
+    <section class="editor-modal" role="dialog" aria-modal="true" aria-labelledby="results-modal-title">
+      <header class="modal-heading">
+        <div>
+          <span class="eyebrow">CATÁLOGO</span>
+          <h2 id="results-modal-title" class="h5 mt-1 mb-0">
+            {{ mostrarFormularioResultado() ? (resultadoEnEdicion() === null ? 'Nuevo resultado' : 'Editar resultado') : 'Resultados de ejecución' }}
+          </h2>
+        </div>
+        <button class="btn btn-sm btn-outline-secondary" type="button" aria-label="Cerrar" [disabled]="guardandoResultado()" (click)="mostrarCatalogoResultados.set(false); mostrarFormularioResultado.set(false)">×</button>
+      </header>
+      @if (mostrarFormularioResultado()) {
+        <form (ngSubmit)="guardarResultado()">
+          <div class="form-grid">
+            <label class="form-field full-width">Nombre
+              <input class="form-control" name="nombreResultado" [(ngModel)]="formularioResultado.Nombre" maxlength="32" required />
+            </label>
+            <label class="form-field full-width">Descripción
+              <textarea class="form-control" name="descripcionResultado" [(ngModel)]="formularioResultado.Descripcion" rows="3" maxlength="256"></textarea>
+            </label>
+            <label class="form-field full-width">Estatus
+              <select class="form-select" name="estatusResultado" [(ngModel)]="formularioResultado.Estatus">
+                <option [ngValue]="1">Activo</option>
+                <option [ngValue]="0">Inactivo</option>
+              </select>
+              <span class="text-secondary fw-normal">Los resultados inactivos no aparecen en este listado y no se pueden reactivar aquí.</span>
+            </label>
+          </div>
+          <footer class="modal-footer-actions">
+            <button class="btn btn-light" type="button" [disabled]="guardandoResultado()" (click)="mostrarFormularioResultado.set(false)">Cancelar</button>
+            <button class="btn btn-primary" type="submit" [disabled]="guardandoResultado()">Guardar resultado</button>
+          </footer>
+        </form>
+      } @else {
+        <div class="p-3 p-lg-4">
+          <p class="small text-secondary">Solo se muestran resultados activos. El backend usa el código 4 como resultado predeterminado «NO EJECUTADO»; verifica que el catálogo tenga ese código configurado correctamente.</p>
+          @if (errorCarga()) {
+            <div class="alert alert-warning">No se pudo cargar el catálogo. Reintenta desde la pantalla principal.</div>
+          } @else if (cargando()) {
+            <div class="text-secondary">Cargando resultados…</div>
+          } @else if (resultados().length === 0) {
+            <p class="text-secondary">No hay resultados activos. Para un catálogo nuevo, crea PASA, FALLA, BLOQUEADO y NO EJECUTADO en ese orden y verifica los códigos generados.</p>
+          } @else {
+            <div class="table-responsive">
+              <table class="table align-middle">
+                <thead><tr><th scope="col">Código</th><th scope="col">Resultado</th><th scope="col">Descripción</th><th scope="col" class="text-end">Acciones</th></tr></thead>
+                <tbody>
+                  @for (resultado of resultados(); track resultado.CodigoResultado) {
+                    <tr>
+                      <td>{{ resultado.CodigoResultado }}</td>
+                      <td>{{ resultado.Nombre }}</td>
+                      <td>{{ resultado.Descripcion ?? '—' }}</td>
+                      <td>
+                        <div class="d-flex justify-content-end gap-2">
+                          <button class="btn btn-sm btn-outline-secondary" type="button" aria-label="Editar resultado de catálogo" [disabled]="guardandoResultado()" (click)="editarResultado(resultado)">✎</button>
+                          <button class="btn btn-sm btn-outline-danger" type="button" aria-label="Eliminar resultado de catálogo" [disabled]="guardandoResultado()" (click)="eliminarResultado(resultado)">×</button>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          <button class="btn btn-primary" type="button" [disabled]="guardandoResultado()" (click)="abrirNuevoResultado()">＋ Nuevo resultado</button>
+        </div>
+      }
+    </section>
+  </div>
+}
+
+@if (mostrarFormularioEjecucion()) {
+  <div class="modal-backdrop-custom" (click)="mostrarFormularioEjecucion.set(false)">
+    <section class="editor-modal" role="dialog" aria-modal="true" aria-labelledby="execution-modal-title" (click)="$event.stopPropagation()">
+      <header class="modal-heading">
+        <div><span class="eyebrow">EJECUCIÓN DE PRUEBA</span><h2 id="execution-modal-title" class="h5 mt-1 mb-0">{{ ejecucionEnEdicion() === null ? 'Nueva ejecución' : 'Editar ejecución' }}</h2></div>
+        <button class="btn btn-sm btn-outline-secondary" type="button" aria-label="Cerrar" (click)="mostrarFormularioEjecucion.set(false)">×</button>
+      </header>
+      <form (ngSubmit)="guardarEjecucion()">
+        <div class="form-grid">
+          <label class="form-field full-width">Nombre
+            <input class="form-control" name="nombreEjecucion" [(ngModel)]="formularioEjecucion.NombreEjecucionPrueba" required />
+          </label>
+          <label class="form-field full-width">Descripción
+            <textarea class="form-control" name="descripcionEjecucion" [(ngModel)]="formularioEjecucion.Descripcion" rows="2"></textarea>
+          </label>
+          @if (ejecucionEnEdicion() !== null) {
+            <label class="form-field full-width">Estado
+              <select class="form-select" name="estadoEjecucion" [(ngModel)]="formularioEjecucion.CodigoEstadoEjecucion">
+                <option [ngValue]="1">En progreso</option>
+                <option [ngValue]="2">Finalizada</option>
+              </select>
+            </label>
+          }
+          @if (ejecucionEnEdicion() !== null) {
+            <label class="form-field full-width">Observaciones generales
+              <textarea class="form-control" name="observaciones" [(ngModel)]="formularioEjecucion.ObservacionesGenerales" rows="3"></textarea>
+            </label>
+          }
+        </div>
+        <footer class="modal-footer-actions">
+          <button class="btn btn-light" type="button" (click)="mostrarFormularioEjecucion.set(false)">Cancelar</button>
+          <button class="btn btn-primary" type="submit" [disabled]="cargando()">Guardar ejecución</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+}
+
+@if (mostrarFormularioDetalle()) {
+  <div class="modal-backdrop-custom" (click)="mostrarFormularioDetalle.set(false)">
+    <section class="editor-modal detail-editor" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title" (click)="$event.stopPropagation()">
+      <header class="modal-heading">
+        <div><span class="eyebrow">RESULTADO DE EJECUCIÓN</span><h2 id="detail-modal-title" class="h5 mt-1 mb-0">Editar resultado</h2></div>
+        <button class="btn btn-sm btn-outline-secondary" type="button" aria-label="Cerrar" (click)="mostrarFormularioDetalle.set(false)">×</button>
+      </header>
+      <form (ngSubmit)="guardarDetalle()">
+        <div class="form-grid">
+          <label class="form-field full-width">Caso de prueba
+            <select
+              class="form-select"
+              name="casoDetalle"
+              [ngModel]="formularioDetalle.CodigoCasoPrueba"
+              [disabled]="true"
+              required
+            >
+              <option [ngValue]="null" disabled>Selecciona un caso</option>
+              @for (caso of casos(); track caso.CodigoCasoPrueba) {
+                <option [ngValue]="caso.CodigoCasoPrueba">{{ caso.CodigoExterno }} {{ caso.Titulo }}</option>
+              }
+            </select>
+          </label>
+          <label class="form-field">Resultado
+            <select class="form-select" name="resultadoDetalle" [(ngModel)]="formularioDetalle.CodigoResultado" required>
+              <option [ngValue]="null" disabled>Selecciona un resultado</option>
+              @for (resultado of resultados(); track resultado.CodigoResultado) {
+                <option [ngValue]="resultado.CodigoResultado">{{ resultado.Nombre }}</option>
+              }
+            </select>
+          </label>
+          <label class="form-field">Tiempo (segundos)
+            <input class="form-control" type="number" name="tiempoDetalle" [(ngModel)]="formularioDetalle.TiempoEjecucionSegundos" min="0" step="1" />
+          </label>
+          <label class="form-field full-width">Comentario
+            <textarea class="form-control" name="comentarioDetalle" [(ngModel)]="formularioDetalle.Comentario" rows="2"></textarea>
+          </label>
+          <label class="form-field full-width">Resultado real
+            <textarea class="form-control" name="resultadoReal" [(ngModel)]="formularioDetalle.ResultadoReal" rows="2"></textarea>
+          </label>
+          <label class="form-field full-width">Enlace al defecto
+            <input class="form-control" type="url" name="enlaceDefecto" [(ngModel)]="formularioDetalle.EnlaceDefecto" />
+          </label>
+          @if (formularioDetalle.Pasos.length > 0) {
+            <div class="form-field full-width">
+              <span>Resultados por paso</span>
+              <div class="step-form-list">
+                @for (paso of formularioDetalle.Pasos; track paso.CodigoCasoPruebaPaso; let i = $index) {
+                  <section class="step-form">
+                    <h3 class="small fw-semibold">Paso {{ paso.Orden }}: {{ nombreAccionPaso(formularioDetalle.CodigoCasoPrueba, paso.CodigoCasoPruebaPaso) }}</h3>
+                    <label class="form-field">Resultado del paso
+                      <select class="form-select" [name]="'resultadoPaso' + i" [(ngModel)]="paso.CodigoResultado" required>
+                        <option [ngValue]="null" disabled>Selecciona un resultado</option>
+                        @for (resultado of resultados(); track resultado.CodigoResultado) {
+                          <option [ngValue]="resultado.CodigoResultado">{{ resultado.Nombre }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label class="form-field">Acción realizada
+                      <textarea class="form-control" [name]="'accionRealizada' + i" [(ngModel)]="paso.AccionRealizada" rows="2"></textarea>
+                    </label>
+                    <label class="form-field">Resultado obtenido
+                      <textarea class="form-control" [name]="'resultadoObtenido' + i" [(ngModel)]="paso.ResultadoObtenido" rows="2"></textarea>
+                    </label>
+                    <label class="form-field">Comentario del paso
+                      <textarea class="form-control" [name]="'comentarioPaso' + i" [(ngModel)]="paso.Comentario" rows="2"></textarea>
+                    </label>
+                  </section>
+                }
+              </div>
+            </div>
+          }
+        </div>
+        <footer class="modal-footer-actions">
+          <button class="btn btn-light" type="button" (click)="mostrarFormularioDetalle.set(false)">Cancelar</button>
+          <button class="btn btn-primary" type="submit" [disabled]="cargando()">Guardar resultado</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+}

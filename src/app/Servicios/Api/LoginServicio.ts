@@ -2,13 +2,35 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 import { Entorno } from '../../Entornos/Entorno';
-import { Usuario } from '../../Modelos/Usuario';
+
+export interface UsuarioSesion {
+  CodigoUsuario?: number;
+  CodigoEmpresa?: number;
+  CodigoRol?: number | null;
+  NombreUsuario: string;
+  NombreCompleto?: string | null;
+  ApellidoCompleto?: string | null;
+  Correo?: string | null;
+  Telefono?: string | null;
+  Direccion?: string | null;
+  SuperAdmin?: number | null;
+  Permisos?: string[];
+}
 
 interface RespuestaLogin {
+  message?: string;
   data?: {
     Token?: string;
-    usuario?: Usuario;
-    message: string;
+    usuario?: UsuarioSesion;
+  };
+}
+
+interface RespuestaCambioContexto {
+  success: boolean;
+  message?: string;
+  data?: {
+    Token?: string;
+    usuario?: UsuarioSesion;
   };
 }
 
@@ -27,12 +49,27 @@ export class LoginServicio {
     return this.http.post<RespuestaLogin>(`${this.url}login`, datos, { headers }).pipe(
       tap((respuesta) => {
         const token = respuesta?.data?.Token;
-        if (!token) {
-          throw new Error('La respuesta del servidor no contiene un token de acceso.');
+        const usuario = respuesta?.data?.usuario;
+        if (!token || !usuario) {
+          throw new Error('La respuesta del servidor no contiene el token y usuario de la sesión.');
         }
 
         this.GuardarToken('authToken', token);
-        this.GuardarUsuario(respuesta.data?.usuario);
+        this.GuardarUsuario(usuario);
+      }),
+    );
+  }
+
+  CambiarEmpresa(codigoEmpresa: number): Observable<RespuestaCambioContexto> {
+    return this.http.post<RespuestaCambioContexto>(
+      `${this.url}login/cambiar-empresa`,
+      { CodigoEmpresa: codigoEmpresa },
+    ).pipe(
+      tap((respuesta) => {
+        if (!respuesta.data) {
+          throw new Error('La respuesta del servidor no contiene el contexto de la sesión.');
+        }
+        this.guardarContexto(respuesta.data);
       }),
     );
   }
@@ -84,13 +121,13 @@ export class LoginServicio {
     localStorage.removeItem('authToken');
   }
 
-  GuardarUsuario(usuario?: Usuario): void {
+  GuardarUsuario(usuario?: UsuarioSesion): void {
     if (usuario) {
       localStorage.setItem('authUsuario', JSON.stringify(usuario));
     }
   }
 
-  ObtenerUsuario(): Usuario | null {
+  ObtenerUsuario(): UsuarioSesion | null {
     const datos = localStorage.getItem('authUsuario');
     return datos ? JSON.parse(datos) : null;
   }
@@ -102,5 +139,13 @@ export class LoginServicio {
   CerrarSesion(): void {
     this.EliminarToken();
     this.EliminarUsuario();
+  }
+
+  private guardarContexto(datos: { Token?: string; usuario?: UsuarioSesion }): void {
+    if (!datos.Token || !datos.usuario) {
+      throw new Error('La respuesta del servidor no contiene el token y usuario del contexto activo.');
+    }
+    this.GuardarToken('authToken', datos.Token);
+    this.GuardarUsuario(datos.usuario);
   }
 }

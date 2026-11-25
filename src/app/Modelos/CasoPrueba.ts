@@ -6,12 +6,15 @@ export interface CasoPrueba {
   CodigoTipoPrueba: number;
   CodigoEstadoCaso: number;
   CodigoUsuario: number;
+  Etiquetas?: string | null;
   Titulo: string;
   Descripcion?: string | null;
   Precondiciones?: string | null;
-  Pasos: string;
-  ResultadoEsperado: string;
-  Etiquetas?: string | null;
+  TipoPlantilla?: number;
+  EsAutomatizado?: boolean;
+  TiempoEstimadoMinutos?: number | null;
+  EscenarioBdd?: string | null;
+  CodigoExterno: string;
   Estatus?: number;
   FechaCreacion?: Date;
   FechaUltimaModificacion?: Date;

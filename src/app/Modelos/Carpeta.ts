@@ -5,6 +5,7 @@ export interface Carpeta {
   CodigoCarpetaPadre?: number | null;
   Descripcion?: string | null;
   Orden?: number;
+  CodigoExterno: string;
   Estatus?: number;
   FechaCreacion?: Date;
 }

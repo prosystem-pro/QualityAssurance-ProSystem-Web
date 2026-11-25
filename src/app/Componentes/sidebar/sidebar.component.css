@@ -124,16 +124,75 @@
   border-color: #e8eff1 !important;
 }
 
-.logout-link {
-  min-height: 2.75rem;
-  color: #667b87 !important;
-  font-size: 0.88rem;
-  font-weight: 500;
-  transition: color 0.15s ease, background-color 0.15s ease;
+.account-menu-container {
+  position: relative;
 }
 
-.logout-link:hover,
-.logout-link:focus-visible {
-  color: #176f75 !important;
-  background-color: #edf7f6;
+.account-footer {
+  min-height: 2.75rem;
+  padding-left: 0.75rem;
+}
+
+.account-company {
+  color: #294858;
+  font-size: 0.88rem;
+}
+
+.account-menu-toggle {
+  width: 2.25rem;
+  height: 2.25rem;
+  color: #667b87;
+  background: transparent;
+  border: 0;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.account-menu-toggle:hover,
+.account-menu-toggle:focus-visible {
+  color: #176f75;
+  background: #edf7f6;
+}
+
+.account-menu {
+  position: absolute;
+  right: 0.25rem;
+  bottom: calc(100% + 0.5rem);
+  z-index: 20;
+  display: grid;
+  min-width: 13rem;
+  padding: 0.35rem;
+  background: #fff;
+  border: 1px solid #e3ecef;
+  border-radius: 0.75rem;
+  box-shadow: 0 0.75rem 2rem rgb(26 63 81 / 14%);
+}
+
+.account-menu-item {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  color: #526b79;
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+a.account-menu-item:hover,
+a.account-menu-item:focus-visible {
+  color: #176f75;
+  background: #edf7f6;
+}
+
+.account-menu-item-disabled {
+  justify-content: space-between;
+  color: #294858;
+  cursor: not-allowed;
+}
+
+.account-menu-item-disabled small {
+  color: #91a1aa;
+  font-size: 0.68rem;
 }

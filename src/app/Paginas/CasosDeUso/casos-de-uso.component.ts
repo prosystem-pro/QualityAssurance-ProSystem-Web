@@ -2,9 +2,13 @@ import { Component, computed, effect, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, Observable, finalize, map, switchMap } from 'rxjs';
 import {
-  CasosDeUsoServicio,
-  RespuestaCasosDeUso,
-} from '../../Servicios/Api/CasosDeUsoServicio';
+  CasosPruebaServicio,
+  CasoPruebaListado,
+  CasoPruebaPasoInput,
+  CasoPruebaRespuesta,
+  DatosCasoPrueba,
+  RespuestaCasosPrueba,
+} from '../../Servicios/Api/CasosPruebaServicio';
 import { Carpeta } from '../../Modelos/Carpeta';
 import { CasoPrueba } from '../../Modelos/CasoPrueba';
 import { EstadoCaso } from '../../Modelos/EstadoCaso';
@@ -22,27 +26,55 @@ interface FormularioCatalogo {
   estatus: number;
 }
 
+type FormularioCasoPrueba = Omit<Partial<CasoPrueba>, 'Estatus' | 'Etiquetas' | 'Descripcion' | 'EsAutomatizado'> & {
+  Pasos: CasoPruebaPasoInput[];
+};
+
 @Component({
-  selector: 'app-casos-de-uso',
+  selector: 'app-casos-de-prueba',
   imports: [FormsModule],
   templateUrl: './casos-de-uso.component.html',
   styleUrl: './casos-de-uso.component.css',
 })
-export class CasosDeUsoComponent {
+export class CasosPruebaComponent {
+  readonly TipoPlantilla = { Tradicional: 1, Bdd: 2 } as const;
   readonly vistaActual = signal<VistaCasos>('casos');
   readonly catalogoActivo = signal<CatalogoActivo>('tipos');
   readonly carpetas = signal<Carpeta[]>([]);
   readonly carpetasOrdenadas = computed(() => this.ordenarCarpetas(this.carpetas()));
-  readonly casos = signal<CasoPrueba[]>([]);
+  readonly carpetasCerradas = signal<Set<number>>(new Set());
+  readonly carpetasPorCodigo = computed(() => new Map(
+    this.carpetas().filter((carpeta) => carpeta.CodigoCarpeta !== undefined)
+      .map((carpeta) => [carpeta.CodigoCarpeta!, carpeta]),
+  ));
+  readonly codigosConHijos = computed(() => new Set(
+    this.carpetas().map((carpeta) => carpeta.CodigoCarpetaPadre)
+      .filter((codigo): codigo is number => codigo != null),
+  ));
+  readonly carpetasVisibles = computed(() => this.carpetasOrdenadas().filter((carpeta) => {
+    let padre = carpeta.CodigoCarpetaPadre ?? null;
+    const visitadas = new Set<number>();
+    while (padre !== null && !visitadas.has(padre)) {
+      if (this.carpetasCerradas().has(padre)) return false;
+      visitadas.add(padre);
+      padre = this.carpetasPorCodigo().get(padre)?.CodigoCarpetaPadre ?? null;
+    }
+    return true;
+  }));
+  readonly casos = signal<CasoPruebaListado[]>([]);
   readonly tiposPrueba = signal<TipoPrueba[]>([]);
   readonly prioridades = signal<Prioridad[]>([]);
   readonly estadosCaso = signal<EstadoCaso[]>([]);
   readonly carpetaSeleccionada = signal<number | null>(null);
+  readonly carpetaSeleccionadaActual = computed(() =>
+    this.carpetas().find((carpeta) => carpeta.CodigoCarpeta === this.carpetaSeleccionada()),
+  );
   readonly carpetaArrastrada = signal<Carpeta | null>(null);
   readonly carpetaSobrevolada = signal<number | null>(null);
   readonly busqueda = signal('');
   readonly cargando = signal(false);
   readonly errorCarga = signal('');
+  readonly casoResumen = signal<CasoPruebaListado | null>(null);
   readonly casoEnEdicion = signal<number | null>(null);
   readonly carpetaEnEdicion = signal<number | null>(null);
   readonly catalogoEnEdicion = signal<number | null>(null);
@@ -57,20 +89,19 @@ export class CasosDeUsoComponent {
       const coincideCarpeta = carpeta === null || caso.CodigoCarpeta === carpeta;
       const coincideTexto =
         !texto ||
-        (caso.Titulo ?? '').toLocaleLowerCase().includes(texto) ||
-        (caso.Etiquetas ?? '').toLocaleLowerCase().includes(texto);
+        (caso.Titulo ?? '').toLocaleLowerCase().includes(texto);
       return coincideCarpeta && coincideTexto;
     });
   });
 
-  formularioCaso: Partial<CasoPrueba> = this.nuevoFormularioCaso();
-  formularioCarpeta: Partial<Carpeta> = this.nuevoFormularioCarpeta();
+  formularioCaso: FormularioCasoPrueba = this.nuevoFormularioCaso();
+  formularioCarpeta: Omit<Partial<Carpeta>, 'Estatus'> = this.nuevoFormularioCarpeta();
   formularioCatalogo: FormularioCatalogo = this.nuevoFormularioCatalogo();
   private solicitudDatos = 0;
   private ultimaEmpresaCargada: number | null = null;
 
   constructor(
-    private readonly casosDeUsoServicio: CasosDeUsoServicio,
+    private readonly casosPruebaServicio: CasosPruebaServicio,
     private readonly alertaServicio: AlertaServicio,
     private readonly empresaSeleccionadaServicio: EmpresaSeleccionadaServicio,
   ) {
@@ -81,12 +112,15 @@ export class CasosDeUsoComponent {
         this.cargando.set(false);
         this.carpetas.set([]);
         this.casos.set([]);
+        this.casoResumen.set(null);
         return;
       }
 
       if (codigoEmpresa !== this.ultimaEmpresaCargada) {
         this.ultimaEmpresaCargada = codigoEmpresa;
         this.carpetaSeleccionada.set(null);
+        this.carpetasCerradas.set(new Set());
+        this.casoResumen.set(null);
       }
       this.cargarDatos(codigoEmpresa);
     });
@@ -98,11 +132,11 @@ export class CasosDeUsoComponent {
     this.cargando.set(true);
     this.errorCarga.set('');
     forkJoin({
-      carpetas: this.casosDeUsoServicio.ListadoCarpeta(codigoEmpresa),
-      casos: this.casosDeUsoServicio.ListadoCasoPrueba(codigoEmpresa),
-      tipos: this.casosDeUsoServicio.ListadoTipoPrueba(),
-      prioridades: this.casosDeUsoServicio.ListadoPrioridad(),
-      estados: this.casosDeUsoServicio.ListadoEstadoCaso(),
+      carpetas: this.casosPruebaServicio.ListadoCarpeta(codigoEmpresa),
+      casos: this.casosPruebaServicio.ListadoCasoPrueba(codigoEmpresa),
+      tipos: this.casosPruebaServicio.ListadoTipoPrueba(),
+      prioridades: this.casosPruebaServicio.ListadoPrioridad(),
+      estados: this.casosPruebaServicio.ListadoEstadoCaso(),
     }).pipe(
       finalize(() => {
         if (solicitud === this.solicitudDatos) this.cargando.set(false);
@@ -137,6 +171,16 @@ export class CasosDeUsoComponent {
     this.vistaActual.set('casos');
   }
 
+  alternarCarpeta(codigo: number | undefined): void {
+    if (codigo === undefined || !this.codigosConHijos().has(codigo)) return;
+    this.carpetasCerradas.update((cerradas) => {
+      const actualizadas = new Set(cerradas);
+      if (actualizadas.has(codigo)) actualizadas.delete(codigo);
+      else actualizadas.add(codigo);
+      return actualizadas;
+    });
+  }
+
   abrirNuevoCaso(): void {
     const codigoEmpresa = this.empresaSeleccionadaServicio.codigoEmpresa();
     if (codigoEmpresa === null) {
@@ -159,7 +203,7 @@ export class CasosDeUsoComponent {
     this.mostrarFormularioCaso.set(true);
   }
 
-  editarCaso(caso: CasoPrueba): void {
+  editarCaso(caso: CasoPruebaRespuesta): void {
     if (caso.CodigoCasoPrueba === undefined) {
       this.alertaServicio.MostrarAlerta('No se puede editar un caso sin código.');
       return;
@@ -171,22 +215,46 @@ export class CasosDeUsoComponent {
       CodigoTipoPrueba: caso.CodigoTipoPrueba,
       CodigoEstadoCaso: caso.CodigoEstadoCaso,
       Titulo: caso.Titulo,
-      Descripcion: caso.Descripcion ?? '',
       Precondiciones: caso.Precondiciones ?? '',
-      Pasos: caso.Pasos,
-      ResultadoEsperado: caso.ResultadoEsperado,
-      Etiquetas: caso.Etiquetas ?? '',
-      Estatus: caso.Estatus,
+      TipoPlantilla: caso.TipoPlantilla ?? this.TipoPlantilla.Tradicional,
+      TiempoEstimadoMinutos: caso.TiempoEstimadoMinutos ?? null,
+      EscenarioBdd: caso.EscenarioBdd ?? '',
+      Pasos: (caso.Pasos ?? []).map(({ Orden, Accion, ResultadoEsperado }) => ({
+        Orden,
+        Accion,
+        ResultadoEsperado: ResultadoEsperado ?? '',
+      })),
     };
     this.mostrarFormularioCaso.set(true);
+  }
+
+  agregarPasoCaso(): void {
+    this.formularioCaso.Pasos.push({
+      Orden: this.formularioCaso.Pasos.length + 1,
+      Accion: '',
+      ResultadoEsperado: '',
+    });
+  }
+
+  eliminarPasoCaso(indice: number): void {
+    this.formularioCaso.Pasos.splice(indice, 1);
+    this.formularioCaso.Pasos.forEach((paso, posicion) => paso.Orden = posicion + 1);
   }
 
   guardarCaso(): void {
     const codigoEmpresa = this.empresaSeleccionadaServicio.codigoEmpresa();
     const titulo = this.formularioCaso.Titulo?.trim();
-    const pasos = this.formularioCaso.Pasos?.trim();
-    const resultadoEsperado = this.formularioCaso.ResultadoEsperado?.trim();
-    if (codigoEmpresa === null || !titulo || !pasos || !resultadoEsperado ||
+    const tipoPlantilla = Number(this.formularioCaso.TipoPlantilla) === this.TipoPlantilla.Bdd
+      ? this.TipoPlantilla.Bdd
+      : this.TipoPlantilla.Tradicional;
+    const tiempoEstimado = this.formularioCaso.TiempoEstimadoMinutos;
+    const tiempoValido = tiempoEstimado == null ||
+      (Number.isInteger(Number(tiempoEstimado)) && Number(tiempoEstimado) >= 0);
+    if (!tiempoValido) {
+      this.alertaServicio.MostrarAlerta('El tiempo estimado debe ser un número entero igual o mayor que cero.');
+      return;
+    }
+    if (codigoEmpresa === null || !titulo ||
         this.formularioCaso.CodigoCarpeta === undefined ||
         this.formularioCaso.CodigoPrioridad === undefined ||
         this.formularioCaso.CodigoTipoPrueba === undefined ||
@@ -195,24 +263,40 @@ export class CasosDeUsoComponent {
       return;
     }
 
-    const datos: Partial<CasoPrueba> = {
+    const pasos = this.formularioCaso.Pasos.map((paso) => ({
+      Orden: paso.Orden,
+      Accion: paso.Accion.trim(),
+      ResultadoEsperado: paso.ResultadoEsperado?.trim() || null,
+    }));
+    if (tipoPlantilla === this.TipoPlantilla.Tradicional && pasos.some((paso) => !paso.Accion)) {
+      this.alertaServicio.MostrarAlerta('Completa la acción de cada paso tradicional.');
+      return;
+    }
+
+    const codigo = this.casoEnEdicion();
+    const datos: DatosCasoPrueba = {
       ...this.formularioCaso,
       Titulo: titulo,
-      Descripcion: this.formularioCaso.Descripcion?.trim() || null,
       Precondiciones: this.formularioCaso.Precondiciones?.trim() || null,
-      Pasos: pasos,
-      ResultadoEsperado: resultadoEsperado,
-      Etiquetas: this.formularioCaso.Etiquetas?.trim() || null,
+      TipoPlantilla: tipoPlantilla,
+      TiempoEstimadoMinutos: tiempoEstimado == null ? null : Number(tiempoEstimado),
+      EscenarioBdd: tipoPlantilla === this.TipoPlantilla.Bdd
+        ? this.formularioCaso.EscenarioBdd?.trim() || null
+        : null,
     };
-    const codigo = this.casoEnEdicion();
+    if (tipoPlantilla === this.TipoPlantilla.Tradicional) {
+      datos.Pasos = pasos;
+    } else {
+      delete datos.Pasos;
+    }
     const operacion = codigo === null
-      ? this.casosDeUsoServicio.CrearCasoPrueba(datos, codigoEmpresa)
-      : this.casosDeUsoServicio.EditarCasoPrueba(codigo, datos, codigoEmpresa);
+      ? this.casosPruebaServicio.CrearCasoPrueba(datos, codigoEmpresa)
+      : this.casosPruebaServicio.EditarCasoPrueba(codigo, datos, codigoEmpresa);
 
     this.procesarGuardado(operacion, () => this.mostrarFormularioCaso.set(false));
   }
 
-  confirmarEliminarCaso(caso: CasoPrueba): void {
+  confirmarEliminarCaso(caso: CasoPruebaRespuesta): void {
     const codigo = caso.CodigoCasoPrueba;
     const codigoEmpresa = this.empresaSeleccionadaServicio.codigoEmpresa();
     if (codigo === undefined || codigoEmpresa === null) {
@@ -226,7 +310,7 @@ export class CasosDeUsoComponent {
     ).then((confirmado) => {
       if (!confirmado) return;
       this.cargando.set(true);
-      this.casosDeUsoServicio.EliminarCasoPrueba(codigo, codigoEmpresa).pipe(
+      this.casosPruebaServicio.EliminarCasoPrueba(codigo, codigoEmpresa).pipe(
         finalize(() => this.cargando.set(false)),
       ).subscribe({
         next: (respuesta) => {
@@ -262,7 +346,6 @@ export class CasosDeUsoComponent {
       NombreCarpeta: carpeta.NombreCarpeta,
       CodigoCarpetaPadre: carpeta.CodigoCarpetaPadre,
       Orden: carpeta.Orden,
-      Estatus: carpeta.Estatus,
     };
     this.mostrarFormularioCarpeta.set(true);
   }
@@ -276,16 +359,14 @@ export class CasosDeUsoComponent {
     }
 
     const codigo = this.carpetaEnEdicion();
-    const datos: Partial<Carpeta> = {
+    const datos: Omit<Partial<Carpeta>, 'Estatus'> = {
       ...this.formularioCarpeta,
       NombreCarpeta: nombreCarpeta,
       CodigoCarpetaPadre: this.formularioCarpeta.CodigoCarpetaPadre || null,
     };
-    if (codigo !== null) datos.Estatus = Number(this.formularioCarpeta.Estatus);
-
     const operacion = codigo === null
-      ? this.casosDeUsoServicio.CrearCarpeta(datos, codigoEmpresa)
-      : this.casosDeUsoServicio.EditarCarpeta(codigo, datos, codigoEmpresa);
+      ? this.casosPruebaServicio.CrearCarpeta(datos, codigoEmpresa)
+      : this.casosPruebaServicio.EditarCarpeta(codigo, datos, codigoEmpresa);
 
     this.procesarGuardado(operacion, () => this.mostrarFormularioCarpeta.set(false));
   }
@@ -304,7 +385,7 @@ export class CasosDeUsoComponent {
     ).then((confirmado) => {
       if (!confirmado) return;
       this.cargando.set(true);
-      this.casosDeUsoServicio.EliminarCarpeta(codigo, codigoEmpresa).pipe(
+      this.casosPruebaServicio.EliminarCarpeta(codigo, codigoEmpresa).pipe(
         finalize(() => this.cargando.set(false)),
       ).subscribe({
         next: (respuesta) => {
@@ -383,8 +464,8 @@ export class CasosDeUsoComponent {
     const nuevoOrden = indiceDestino + 1;
     const solicitud = ++this.solicitudDatos;
     this.cargando.set(true);
-    this.casosDeUsoServicio.EditarCarpeta(codigoMovido, { Orden: nuevoOrden }, codigoEmpresa).pipe(
-      switchMap((respuestaEdicion) => this.casosDeUsoServicio.ListadoCarpeta(codigoEmpresa).pipe(
+    this.casosPruebaServicio.EditarCarpeta(codigoMovido, { Orden: nuevoOrden }, codigoEmpresa).pipe(
+      switchMap((respuestaEdicion) => this.casosPruebaServicio.ListadoCarpeta(codigoEmpresa).pipe(
         map((respuestaListado) => ({ respuestaEdicion, respuestaListado })),
       )),
       finalize(() => {
@@ -437,7 +518,7 @@ export class CasosDeUsoComponent {
     const codigo = this.catalogoEnEdicion();
     const nombre = this.formularioCatalogo.nombre.trim();
     const estatus = Number(this.formularioCatalogo.estatus);
-    let operacion: Observable<RespuestaCasosDeUso<unknown>>;
+    let operacion: Observable<RespuestaCasosPrueba<unknown>>;
 
     if (this.catalogoActivo() === 'tipos') {
       const datos: TipoPrueba = {
@@ -446,8 +527,8 @@ export class CasosDeUsoComponent {
         Estatus: estatus,
       };
       operacion = codigo === null
-        ? this.casosDeUsoServicio.CrearTipoPrueba(datos)
-        : this.casosDeUsoServicio.EditarTipoPrueba(codigo, datos);
+        ? this.casosPruebaServicio.CrearTipoPrueba(datos)
+        : this.casosPruebaServicio.EditarTipoPrueba(codigo, datos);
     } else if (this.catalogoActivo() === 'prioridades') {
       const datos: Prioridad = {
         NombrePrioridad: nombre,
@@ -455,8 +536,8 @@ export class CasosDeUsoComponent {
         Estatus: estatus,
       };
       operacion = codigo === null
-        ? this.casosDeUsoServicio.CrearPrioridad(datos)
-        : this.casosDeUsoServicio.EditarPrioridad(codigo, datos);
+        ? this.casosPruebaServicio.CrearPrioridad(datos)
+        : this.casosPruebaServicio.EditarPrioridad(codigo, datos);
     } else {
       const datos: EstadoCaso = {
         NombreEstadoCaso: nombre,
@@ -464,8 +545,8 @@ export class CasosDeUsoComponent {
         Estatus: estatus,
       };
       operacion = codigo === null
-        ? this.casosDeUsoServicio.CrearEstadoCaso(datos)
-        : this.casosDeUsoServicio.EditarEstadoCaso(codigo, datos);
+        ? this.casosPruebaServicio.CrearEstadoCaso(datos)
+        : this.casosPruebaServicio.EditarEstadoCaso(codigo, datos);
     }
 
     this.procesarGuardado(operacion, () => this.mostrarFormularioCatalogo.set(false));
@@ -484,13 +565,13 @@ export class CasosDeUsoComponent {
       'Eliminar',
     ).then((confirmado) => {
       if (!confirmado) return;
-      let operacion: Observable<RespuestaCasosDeUso<unknown>>;
+      let operacion: Observable<RespuestaCasosPrueba<unknown>>;
       if (this.catalogoActivo() === 'tipos') {
-        operacion = this.casosDeUsoServicio.EliminarTipoPrueba(codigo);
+        operacion = this.casosPruebaServicio.EliminarTipoPrueba(codigo);
       } else if (this.catalogoActivo() === 'prioridades') {
-        operacion = this.casosDeUsoServicio.EliminarPrioridad(codigo);
+        operacion = this.casosPruebaServicio.EliminarPrioridad(codigo);
       } else {
-        operacion = this.casosDeUsoServicio.EliminarEstadoCaso(codigo);
+        operacion = this.casosPruebaServicio.EliminarEstadoCaso(codigo);
       }
 
       this.cargando.set(true);
@@ -527,18 +608,15 @@ export class CasosDeUsoComponent {
     return this.casos().filter((caso) => caso.CodigoCarpeta === codigoCarpeta).length;
   }
 
-  obtenerNombrePrioridad(codigo: number | undefined): string {
-    if (codigo === undefined) return '—';
+  obtenerNombrePrioridad(codigo: number): string {
     return this.prioridades().find((prioridad) => prioridad.CodigoPrioridad === codigo)?.NombrePrioridad ?? '—';
   }
 
-  obtenerNombreTipo(codigo: number | undefined): string {
-    if (codigo === undefined) return '—';
+  obtenerNombreTipo(codigo: number): string {
     return this.tiposPrueba().find((tipo) => tipo.CodigoTipoPrueba === codigo)?.NombreTipoPrueba ?? '—';
   }
 
-  obtenerNombreEstado(codigo: number | undefined): string {
-    if (codigo === undefined) return '—';
+  obtenerNombreEstado(codigo: number): string {
     return this.estadosCaso().find((estado) => estado.CodigoEstadoCaso === codigo)?.NombreEstadoCaso ?? '—';
   }
 
@@ -611,7 +689,7 @@ export class CasosDeUsoComponent {
   }
 
   private procesarGuardado(
-    operacion: Observable<RespuestaCasosDeUso<unknown>>,
+    operacion: Observable<RespuestaCasosPrueba<unknown>>,
     alGuardar: () => void,
   ): void {
     this.cargando.set(true);
@@ -625,15 +703,14 @@ export class CasosDeUsoComponent {
     });
   }
 
-  private nuevoFormularioCaso(): Partial<CasoPrueba> {
+  private nuevoFormularioCaso(): FormularioCasoPrueba {
     return {
       Titulo: '',
-      Descripcion: '',
       Precondiciones: '',
-      Pasos: '',
-      ResultadoEsperado: '',
-      Etiquetas: '',
-      Estatus: 1,
+      TipoPlantilla: this.TipoPlantilla.Tradicional,
+      TiempoEstimadoMinutos: null,
+      EscenarioBdd: '',
+      Pasos: [],
     };
   }
 

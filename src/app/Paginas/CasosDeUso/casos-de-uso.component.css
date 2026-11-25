@@ -310,17 +310,29 @@
   font-weight: 650;
 }
 
-.case-subtitle {
-  max-width: 340px;
-  margin-top: 0.2rem;
-  color: #8496a0;
-  font-size: 0.75rem;
+.case-row {
+  cursor: pointer;
 }
 
-.case-tags {
-  margin-top: 0.35rem;
-  color: #178087;
-  font-size: 0.7rem;
+.summary-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.step-editor-row {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1.3fr) minmax(0, 1fr) 2rem;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.step-editor-row {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid #e6edef;
+}
+
+.steps-add {
+  text-align: right;
 }
 
 .meta-chip,
@@ -558,5 +570,19 @@
 
   .form-field.full-width {
     grid-column: auto;
+  }
+
+  .step-editor-row {
+    grid-template-columns: 1.6rem minmax(0, 1fr) 2rem;
+  }
+
+  .expected-result {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .remove-step {
+    grid-column: 3;
+    grid-row: 1;
   }
 }
