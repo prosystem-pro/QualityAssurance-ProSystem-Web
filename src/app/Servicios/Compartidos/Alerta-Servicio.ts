@@ -45,7 +45,13 @@ export class AlertaServicio {
       if (this.tieneEstructuraBackend(cuerpoError)) {
         mensaje = cuerpoError.message;
         tipoRespuesta = cuerpoError.tipo;
+      } else {
+        mensaje = cuerpoError.message;
       }
+    }
+
+    else if (this.tieneMensajeHttpAlternativo(error)) {
+      mensaje = error.error.mensaje;
     }
 
     else if (this.tieneMensaje(error)) {
@@ -139,5 +145,10 @@ export class AlertaServicio {
       error !== null &&
       typeof (error as { message?: string }).message === 'string'
     );
+  }
+
+  private tieneMensajeHttpAlternativo(error: unknown): error is { error: { mensaje: string } } {
+    return typeof error === 'object' && error !== null && 'error' in error &&
+      typeof (error as { error?: { mensaje?: string } }).error?.mensaje === 'string';
   }
 }

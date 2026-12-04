@@ -2,9 +2,8 @@ export interface EjecucionPruebaDetalle {
   CodigoEjecucionPruebaDetalle?: number;
   CodigoEjecucionPrueba: number;
   CodigoCasoPrueba: number;
-  CodigoResultado: number;
+  CodigoResultadoEjecucion?: number | null;
   CodigoUsuario: number;
-  Comentario?: string | null;
   ResultadoReal?: string | null;
   FechaEjecucion?: Date;
   TiempoEjecucionSegundos?: number | null;

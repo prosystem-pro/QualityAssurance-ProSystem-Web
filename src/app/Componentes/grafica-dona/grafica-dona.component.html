@@ -1,0 +1,43 @@
+<div class="chart-layout">
+  <span class="visually-hidden">{{ valorCentral() }} {{ etiquetaCentral() }}</span>
+  @if (contorno()) {
+    <div class="donut outlined" aria-hidden="true">
+      <svg viewBox="0 0 100 100">
+        @if (porciones().length === 0) {
+          <circle cx="50" cy="50" r="41.5" fill="none" stroke="var(--quality-line, #e2eceb)" stroke-width="13" />
+        } @else if (porciones().length === 1) {
+          <circle cx="50" cy="50" r="41.5" fill="none" [attr.stroke]="porciones()[0].color" stroke-width="13" />
+        } @else {
+          @for (porcion of porciones(); track porcion.id) {
+            <path [attr.d]="porcion.trayectoria" [attr.fill]="porcion.color"
+              stroke="var(--quality-surface, #fff)" stroke-width="2.5" stroke-linejoin="round" />
+          }
+        }
+      </svg>
+      <div class="donut-center">
+        <strong>{{ valorCentral() }}</strong>
+        <span>{{ etiquetaCentral() }}</span>
+      </div>
+    </div>
+  } @else {
+    <div class="donut" [style.background]="fondo()" aria-hidden="true">
+      <div class="donut-center">
+        <strong>{{ valorCentral() }}</strong>
+        <span>{{ etiquetaCentral() }}</span>
+      </div>
+    </div>
+  }
+  <ul class="legend" aria-label="Desglose de la gráfica">
+    @for (elemento of elementos(); track elemento.id) {
+      <li>
+        <span class="dot" [style.background]="elemento.color" aria-hidden="true"></span>
+        <span class="legend-name">{{ elemento.nombre }}
+          @if (elemento.detalle) { <small>{{ elemento.detalle }}</small> }
+        </span>
+        <span class="legend-value">{{ elemento.cantidad }}
+          <small>{{ (elemento.porcentaje ?? (total() ? elemento.cantidad / total() * 100 : 0)) | number:'1.0-2' }}%</small>
+        </span>
+      </li>
+    }
+  </ul>
+</div>

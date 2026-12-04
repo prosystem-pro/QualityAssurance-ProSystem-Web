@@ -1,19 +1,23 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { Entorno } from '../../Entornos/Entorno';
 import { CasoPruebaPaso } from '../../Modelos/CasoPruebaPaso';
+import { ComentarioEjecucionDetalle } from '../../Modelos/ComentarioEjecucionDetalle';
 import { EjecucionPrueba } from '../../Modelos/EjecucionPrueba';
 import { EjecucionPruebaDetalle } from '../../Modelos/EjecucionPruebaDetalle';
 import { EjecucionPruebaPaso } from '../../Modelos/EjecucionPruebaPaso';
 import { ResultadoEjecucion } from '../../Modelos/ResultadoEjecucion';
 import { RespuestaCasosPrueba } from './CasosPruebaServicio';
+import { OMITIR_SPINNER } from '../Compartidos/Spinner-Global-Interceptor';
+import { esConteo, esPorcentaje } from '../Compartidos/validar-estadisticas';
 
 export type EstadoEjecucion = 1 | 2;
 
-export type ResultadoEjecucionInput = Pick<ResultadoEjecucion, 'Nombre' | 'Descripcion'> & {
-  Estatus: 0 | 1;
-};
+export type ResultadoEjecucionInput = Pick<ResultadoEjecucion, 'Nombre'> &
+  Partial<Pick<ResultadoEjecucion, 'Descripcion'>> & {
+    Estatus?: 0 | 1;
+  };
 
 export type EjecucionPruebaInput = Omit<
   Partial<EjecucionPrueba>,
@@ -26,7 +30,7 @@ export type EjecucionPruebaInput = Omit<
 
 export type PasoEjecucionInput = Pick<
   EjecucionPruebaPaso,
-  'CodigoCasoPruebaPaso' | 'Orden' | 'CodigoResultado'
+  'CodigoCasoPruebaPaso' | 'Orden' | 'CodigoResultadoEjecucion'
 > & Partial<Pick<EjecucionPruebaPaso, 'AccionRealizada' | 'ResultadoObtenido' | 'Comentario'>>;
 
 export type DetalleEjecucionInput = Omit<
@@ -35,13 +39,14 @@ export type DetalleEjecucionInput = Omit<
 > & {
   CodigoCasoPrueba: number;
   Pasos?: PasoEjecucionInput[];
+  Comentarios?: string[];
 };
 
 export interface DetallesMultiplesInput {
   CodigosCarpeta?: number[];
   CodigosCasoPrueba?: number[];
   IncluirSubcarpetas?: boolean;
-  CodigoResultado?: number;
+  CodigoResultadoEjecucion?: number;
 }
 
 export interface DetallesMultiplesRespuesta {
@@ -68,7 +73,7 @@ export interface CasoPruebaRelacionada {
 }
 
 export interface ResultadoRelacionado {
-  CodigoResultado?: number;
+  CodigoResultadoEjecucion?: number;
   Nombre?: string;
 }
 
@@ -82,12 +87,74 @@ export type DetalleEjecucionRespuesta = EjecucionPruebaDetalle & {
   Resultado?: ResultadoRelacionado;
   NombreUsuario?: string | null;
   Pasos?: PasoEjecucionRespuesta[];
+  Comentarios?: ComentarioEjecucionDetalleRespuesta[];
 };
+
+export type ComentarioEjecucionDetalleRespuesta = ComentarioEjecucionDetalle & {
+  NombreUsuario?: string | null;
+  Imagenes?: ImagenComentarioRespuesta[];
+};
+
+export interface ImagenComentarioRespuesta {
+  CodigoComentarioImagen: number;
+  NombreOriginal: string | null;
+  TipoContenido: string;
+  TamanoBytes: number | null;
+  FechaCreacion?: string | Date;
+}
 
 export type EjecucionPruebaRespuesta = EjecucionPrueba & {
   NombreUsuario?: string | null;
   Detalles?: DetalleEjecucionRespuesta[];
 };
+
+export interface IncidenciaEnEjecucion {
+  CodigoIncidencia: number;
+  CodigoExterno: string | null;
+  Titulo: string;
+  Estado: number;
+  NombreEstado: string | null;
+  TieneCambiosPendientes: boolean;
+  UltimoEventoPendiente: number | null;
+  UsuariosAsignados: { CodigoUsuario: number; NombreUsuario: string }[];
+}
+
+export interface IncidenciasPorDetalle {
+  CodigoEjecucionPruebaDetalle: number;
+  Incidencias: IncidenciaEnEjecucion[];
+}
+
+export interface LecturaIncidencia {
+  CodigoIncidencia: number;
+  UltimoEventoLeido: number;
+}
+
+export interface CategoriaEstadisticaEjecucion {
+  CodigoResultadoEjecucion: number | null;
+  Nombre: string;
+  Estatus?: number;
+  CantidadCasos: number;
+  Porcentaje: number;
+  CasosCompletados?: number;
+}
+
+export interface EstadisticasEjecucion {
+  CodigoEjecucionPrueba: number;
+  EstadoEjecucion: { CodigoEstadoEjecucion: number; Nombre: string | null };
+  TotalCasos: number;
+  CasosCompletados: number;
+  PorcentajeCompletado: number;
+  CriterioCompletado: string;
+  ResultadosNoCompletados: { CodigoResultadoEjecucion: number; Nombre: string }[];
+  Resultados: CategoriaEstadisticaEjecucion[];
+  SinResultadoRegistrado: CategoriaEstadisticaEjecucion;
+  Incidencias: {
+    Autorizado: boolean;
+    Motivo?: string;
+    Total: number | null;
+    PorEstado: { Codigo: number; Nombre: string; Cantidad: number }[] | null;
+  };
+}
 
 @Injectable({ providedIn: 'root' })
 export class EjecucionesPruebaServicio {
@@ -107,6 +174,67 @@ export class EjecucionesPruebaServicio {
       `${this.url}ejecucionprueba/${codigo}`,
       { params: this.parametrosEmpresa(codigoEmpresa) },
     );
+  }
+
+  Estadisticas(codigo: number, codigoEmpresa: number): Observable<EstadisticasEjecucion> {
+    return this.http.get<RespuestaCasosPrueba<EstadisticasEjecucion>>(
+      `${this.url}ejecucionprueba/${codigo}/estadisticas`,
+      { params: this.parametrosEmpresa(codigoEmpresa), context: new HttpContext().set(OMITIR_SPINNER, true) },
+    ).pipe(map((respuesta) => {
+      const datos = respuesta?.data;
+      const categoriaValida = (categoria: CategoriaEstadisticaEjecucion) =>
+        categoria && typeof categoria.Nombre === 'string' &&
+        (categoria.CodigoResultadoEjecucion === null || esConteo(categoria.CodigoResultadoEjecucion)) &&
+        esConteo(categoria.CantidadCasos) && esPorcentaje(categoria.Porcentaje);
+      if (respuesta?.success !== true || !datos || datos.CodigoEjecucionPrueba !== codigo ||
+          !esConteo(datos.TotalCasos) || !esConteo(datos.CasosCompletados) ||
+          datos.CasosCompletados > datos.TotalCasos || !esPorcentaje(datos.PorcentajeCompletado) ||
+          typeof datos.CriterioCompletado !== 'string' || !Array.isArray(datos.Resultados) ||
+          !datos.Resultados.every(categoriaValida) || !categoriaValida(datos.SinResultadoRegistrado) ||
+          datos.SinResultadoRegistrado.CodigoResultadoEjecucion !== null ||
+          datos.Resultados.reduce((total, resultado) => total + resultado.CantidadCasos, datos.SinResultadoRegistrado.CantidadCasos) !== datos.TotalCasos ||
+          !datos.Incidencias || typeof datos.Incidencias.Autorizado !== 'boolean' ||
+          (datos.Incidencias.Autorizado && (!esConteo(datos.Incidencias.Total) ||
+            !Array.isArray(datos.Incidencias.PorEstado) || datos.Incidencias.PorEstado.some((estado) =>
+              !estado || typeof estado.Nombre !== 'string' || !esConteo(estado.Cantidad)))) ||
+          (!datos.Incidencias.Autorizado && typeof datos.Incidencias.Motivo !== 'string')) {
+        throw new Error('La respuesta de estadísticas de la ejecución no es válida.');
+      }
+      return datos;
+    }));
+  }
+
+  ListadoIncidencias(codigo: number, codigoEmpresa: number): Observable<IncidenciasPorDetalle[]> {
+    return this.http.get<RespuestaCasosPrueba<IncidenciasPorDetalle[]>>(
+      `${this.url}ejecucionprueba/${codigo}/incidencias`,
+      { params: this.parametrosEmpresa(codigoEmpresa), context: new HttpContext().set(OMITIR_SPINNER, true) },
+    ).pipe(map((respuesta) => {
+      if (!respuesta || respuesta.success !== true || !Array.isArray(respuesta.data) ||
+        respuesta.data.some((grupo) => !grupo || !Array.isArray(grupo.Incidencias) ||
+          grupo.Incidencias.some((incidencia) => !incidencia || !Array.isArray(incidencia.UsuariosAsignados) ||
+            incidencia.UsuariosAsignados.some((usuario) => !usuario ||
+              !Number.isInteger(usuario.CodigoUsuario) || usuario.CodigoUsuario <= 0 ||
+              typeof usuario.NombreUsuario !== 'string')))) {
+        throw new Error('La respuesta de incidencias de la ejecución no es válida.');
+      }
+      return respuesta.data;
+    }));
+  }
+
+  MarcarIncidenciaLeida(
+    codigo: number, incidencia: number, hastaEvento: number, codigoEmpresa: number,
+  ): Observable<RespuestaCasosPrueba<LecturaIncidencia>> {
+    return this.http.put<RespuestaCasosPrueba<LecturaIncidencia>>(
+      `${this.url}ejecucionprueba/${codigo}/incidencias/${incidencia}/leido`,
+      { HastaEvento: hastaEvento },
+      { params: this.parametrosEmpresa(codigoEmpresa), context: new HttpContext().set(OMITIR_SPINNER, true) },
+    ).pipe(map((respuesta) => {
+      if (!respuesta || respuesta.success !== true || respuesta.data?.CodigoIncidencia !== incidencia ||
+        !Number.isInteger(respuesta.data.UltimoEventoLeido)) {
+        throw new Error('La respuesta de lectura de la incidencia no es válida.');
+      }
+      return respuesta;
+    }));
   }
 
   Crear(datos: EjecucionPruebaInput, codigoEmpresa: number): Observable<RespuestaCasosPrueba<EjecucionPruebaRespuesta>> {
@@ -216,6 +344,74 @@ export class EjecucionesPruebaServicio {
     return this.http.delete<RespuestaCasosPrueba<DetalleEjecucionRespuesta>>(
       `${this.url}ejecucionprueba/${codigoEjecucion}/detalles/${codigoDetalle}`,
       { params: this.parametrosEmpresa(codigoEmpresa) },
+    );
+  }
+
+  AgregarComentario(
+    codigoEjecucion: number,
+    codigoDetalle: number,
+    texto: string,
+    codigoEmpresa: number,
+  ): Observable<RespuestaCasosPrueba<DetalleEjecucionRespuesta>> {
+    return this.http.post<RespuestaCasosPrueba<DetalleEjecucionRespuesta>>(
+      `${this.url}ejecucionprueba/${codigoEjecucion}/detalles/${codigoDetalle}/comentarios`,
+      { Texto: texto },
+      { params: this.parametrosEmpresa(codigoEmpresa) },
+    );
+  }
+
+  EditarComentario(
+    codigoEjecucion: number,
+    codigoDetalle: number,
+    codigoComentario: number,
+    texto: string,
+    codigoEmpresa: number,
+  ): Observable<RespuestaCasosPrueba<DetalleEjecucionRespuesta>> {
+    return this.http.put<RespuestaCasosPrueba<DetalleEjecucionRespuesta>>(
+      `${this.url}ejecucionprueba/${codigoEjecucion}/detalles/${codigoDetalle}/comentarios/${codigoComentario}`,
+      { Texto: texto },
+      { params: this.parametrosEmpresa(codigoEmpresa) },
+    );
+  }
+
+  EliminarComentario(
+    codigoEjecucion: number,
+    codigoDetalle: number,
+    codigoComentario: number,
+    codigoEmpresa: number,
+  ): Observable<RespuestaCasosPrueba<DetalleEjecucionRespuesta>> {
+    return this.http.delete<RespuestaCasosPrueba<DetalleEjecucionRespuesta>>(
+      `${this.url}ejecucionprueba/${codigoEjecucion}/detalles/${codigoDetalle}/comentarios/${codigoComentario}`,
+      { params: this.parametrosEmpresa(codigoEmpresa) },
+    );
+  }
+
+  SubirImagenComentario(
+    ejecucion: number, detalle: number, comentario: number, imagen: File, empresa: number,
+  ): Observable<RespuestaCasosPrueba<DetalleEjecucionRespuesta>> {
+    const datos = new FormData();
+    datos.append('Imagen', imagen);
+    return this.http.post<RespuestaCasosPrueba<DetalleEjecucionRespuesta>>(
+      `${this.url}ejecucionprueba/${ejecucion}/detalles/${detalle}/comentarios/${comentario}/imagenes`,
+      datos, { params: this.parametrosEmpresa(empresa) },
+    );
+  }
+
+  ObtenerImagenComentario(
+    ejecucion: number, detalle: number, comentario: number, imagen: number, empresa: number,
+  ): Observable<Blob> {
+    return this.http.get(
+      `${this.url}ejecucionprueba/${ejecucion}/detalles/${detalle}/comentarios/${comentario}/imagenes/${imagen}`,
+      { params: this.parametrosEmpresa(empresa), responseType: 'blob', context: new HttpContext().set(OMITIR_SPINNER, true) },
+    );
+  }
+
+  EliminarImagenComentario(
+    ejecucion: number, detalle: number, comentario: number, imagen: number, empresa: number,
+  ): Observable<RespuestaCasosPrueba<DetalleEjecucionRespuesta>> {
+    return this.http.delete<RespuestaCasosPrueba<DetalleEjecucionRespuesta>>(
+      `${this.url}ejecucionprueba/${ejecucion}/detalles/${detalle}/comentarios/${comentario}/imagenes/${imagen}`,
+      { params: this.parametrosEmpresa(empresa) },
     );
   }
 

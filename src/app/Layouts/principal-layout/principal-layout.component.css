@@ -1,0 +1,9 @@
+.principal-content {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .principal-layout {
+    flex-direction: column;
+  }
+}

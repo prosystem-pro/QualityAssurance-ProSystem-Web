@@ -1,3 +1,137 @@
-<section class="dashboard-content p-4 p-lg-5">
-  <h1 class="h3 mb-0">Dashboard</h1>
+<section class="dashboard-content">
+  <header class="dashboard-heading">
+    <div class="heading-copy">
+      <div class="eyebrow">PANORAMA GENERAL</div>
+      <h1>Dashboard</h1>
+    </div>
+    @if (empresa.codigoEmpresa() !== null) {
+      <button class="refresh-button" type="button" (click)="actualizar()" [disabled]="cargando()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 7v5h-5M4 17v-5h5"></path><path d="M5.5 9a7 7 0 0 1 11.6-2L20 12M4 12l2.9 5a7 7 0 0 0 11.6-2"></path>
+        </svg>
+        Actualizar
+      </button>
+    }
+  </header>
+
+  @if (empresa.codigoEmpresa() === null) {
+    <div class="dashboard-message">Selecciona una empresa para consultar sus estadísticas.</div>
+  } @else if (cargando()) {
+    <div class="dashboard-message" role="status">Cargando estadísticas…</div>
+  } @else if (error()) {
+    <div class="alert alert-warning" role="alert">
+      {{ error() }} <button class="btn btn-sm btn-outline-secondary ms-2" type="button" (click)="actualizar()">Reintentar</button>
+    </div>
+  } @else if (datosActuales(); as resumen) {
+    <div class="section-label"><span>Resumen general</span><span class="section-caption">EMPRESA ACTUAL</span></div>
+    <div class="kpi-grid">
+      <article class="kpi-card cases">
+        <div class="kpi-top">
+          <span>Casos de prueba</span>
+          <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"></rect><path d="M9 4.5h6M9 10h6M9 14h6M9 18h3"></path></svg></span>
+        </div>
+        @if (resumen.Casos.Autorizado) {
+          <strong>{{ resumen.Casos.Total }}</strong><small>Casos activos</small>
+        } @else { <p class="restricted">{{ resumen.Casos.Motivo }}</p> }
+      </article>
+      <article class="kpi-card runs">
+        <div class="kpi-top">
+          <span>Ejecuciones</span>
+          <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"></circle><path d="m10 8.5 5 3.5-5 3.5z"></path></svg></span>
+        </div>
+        @if (resumen.Ejecuciones.Autorizado) {
+          <strong>{{ resumen.Ejecuciones.Total }}</strong><small>Ejecuciones activas</small>
+        } @else { <p class="restricted">{{ resumen.Ejecuciones.Motivo }}</p> }
+      </article>
+      <article class="kpi-card results">
+        <div class="kpi-top">
+          <span>Resultados registrados</span>
+          <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"></circle><path d="m8.5 12 2.3 2.3 4.8-4.8"></path></svg></span>
+        </div>
+        @if (resumen.ResultadosEjecucion.Autorizado) {
+          <strong>{{ resumen.ResultadosEjecucion.ResultadosRegistrados }}</strong>
+          <small>{{ resumen.ResultadosEjecucion.CasosDistintosConResultados }} casos distintos con resultados</small>
+        } @else { <p class="restricted">{{ resumen.ResultadosEjecucion.Motivo }}</p> }
+      </article>
+      <article class="kpi-card bugs">
+        <div class="kpi-top">
+          <span>Incidencias</span>
+          <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9V7a4 4 0 0 1 8 0v2M7 10h10v4a5 5 0 0 1-10 0zM12 10v9M4 10h3M17 10h3M4 15h3M17 15h3M6 4l2 2M18 4l-2 2"></path></svg></span>
+        </div>
+        @if (!resumen.Incidencias.Autorizado) {
+          <p class="restricted">{{ resumen.Incidencias.Motivo }}</p>
+        } @else if (!resumen.Ejecuciones.Autorizado) {
+          <p class="restricted">No disponible: el servidor necesita acceso a ejecuciones para calcular esta sección.</p>
+        } @else {
+          <strong>{{ resumen.Incidencias.Total }}</strong><small>Incidencias activas</small>
+        }
+      </article>
+    </div>
+
+    <div class="section-label"><span>Análisis de actividad</span><span class="section-caption">DATOS GENERALES</span></div>
+    <div class="dashboard-grid">
+      <article class="dashboard-card results-card">
+        <div class="card-heading">
+          <div><span class="card-kicker">RESULTADOS</span><h2>Resultados de ejecución</h2></div>
+          <span class="card-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="3"></circle></svg></span>
+        </div>
+        @if (resumen.ResultadosEjecucion.Autorizado) {
+          <app-grafica-dona [segmentos]="segmentos()" [valorCentral]="'' + totalDetalles()" etiquetaCentral="registros en total" [contorno]="true" />
+          @if (totalDetalles() === 0) { <p class="empty-note">Aún no hay registros de ejecución.</p> }
+          <p class="card-note"><span aria-hidden="true">ⓘ</span> Un caso puede repetirse en varias ejecuciones y en distintas categorías. Los registros sin resultado se muestran por separado.</p>
+        } @else { <p class="restricted">{{ resumen.ResultadosEjecucion.Motivo }}</p> }
+      </article>
+
+      <article class="dashboard-card">
+        <div class="card-heading">
+          <div><span class="card-kicker">SEGUIMIENTO</span><h2>Estado de ejecuciones</h2></div>
+          <span class="card-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M6 15l4-4 3 2 5-6M15 7h3v3"></path></svg></span>
+        </div>
+        @if (resumen.Ejecuciones.Autorizado) {
+          <ul class="execution-states">
+            <li><span class="state-icon progress" aria-hidden="true">◷</span><span class="state-name">En progreso<small>Ejecuciones activas</small></span><strong>{{ resumen.Ejecuciones.EnProgreso }}</strong></li>
+            <li><span class="state-icon finished" aria-hidden="true">✓</span><span class="state-name">Finalizadas<small>Ejecuciones activas</small></span><strong>{{ resumen.Ejecuciones.Finalizadas }}</strong></li>
+            @for (estado of resumen.Ejecuciones.OtrosEstados; track estado.CodigoEstadoEjecucion) {
+              <li><span class="state-icon other" aria-hidden="true">•</span><span class="state-name">Otro estado ({{ estado.CodigoEstadoEjecucion }})</span><strong>{{ estado.Cantidad }}</strong></li>
+            }
+          </ul>
+        } @else { <p class="restricted">{{ resumen.Ejecuciones.Motivo }}</p> }
+      </article>
+
+      <article class="dashboard-card incidence-card">
+        <div class="card-heading">
+          <div><span class="card-kicker">INCIDENCIAS</span><h2>Distribución de incidencias</h2></div>
+          <span class="card-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 19V9M12 19V5M19 19v-7"></path><path d="M3 19h18"></path></svg></span>
+        </div>
+        @if (!resumen.Incidencias.Autorizado) {
+          <p class="restricted">{{ resumen.Incidencias.Motivo }}</p>
+        } @else if (!resumen.Ejecuciones.Autorizado) {
+          <p class="restricted">No disponible: el servidor necesita acceso a ejecuciones para calcular esta sección.</p>
+        } @else {
+          <div class="incidence-columns">
+            <div class="incidence-group"><h3>Por estado</h3><p>Seguimiento actual</p>
+              <ul class="breakdown-list">
+                @for (estado of resumen.Incidencias.PorEstado; track estado.Codigo) {
+                  <li>
+                    <div class="breakdown-row"><span>{{ estado.Nombre }}</span><strong>{{ estado.Cantidad }}</strong></div>
+                    <div class="measure-track" aria-hidden="true"><span [style.width.%]="resumen.Incidencias.Total ? estado.Cantidad / resumen.Incidencias.Total * 100 : 0"></span></div>
+                  </li>
+                } @empty { <li class="empty-note">Sin estados disponibles.</li> }
+              </ul>
+            </div>
+            <div class="incidence-group priorities"><h3>Por prioridad</h3><p>Prioridades registradas</p>
+              <ul class="breakdown-list">
+                @for (prioridad of resumen.Incidencias.PorPrioridad; track prioridad.CodigoPrioridad) {
+                  <li>
+                    <div class="breakdown-row"><span>{{ prioridad.Nombre }}</span><strong>{{ prioridad.Cantidad }}</strong></div>
+                    <div class="measure-track" aria-hidden="true"><span [style.width.%]="resumen.Incidencias.Total ? prioridad.Cantidad / resumen.Incidencias.Total * 100 : 0"></span></div>
+                  </li>
+                } @empty { <li class="empty-note">Sin prioridades disponibles.</li> }
+              </ul>
+            </div>
+          </div>
+        }
+      </article>
+    </div>
+  }
 </section>

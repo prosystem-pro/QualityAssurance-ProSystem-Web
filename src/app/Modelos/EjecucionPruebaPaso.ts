@@ -2,10 +2,10 @@ export interface EjecucionPruebaPaso {
   CodigoEjecucionPruebaPaso?: number;
   CodigoEjecucionPruebaDetalle: number;
   CodigoCasoPruebaPaso: number;
+  CodigoResultadoEjecucion?: number | null;
   Orden: number;
   AccionRealizada?: string | null;
   ResultadoObtenido?: string | null;
-  CodigoResultado: number;
   Comentario?: string | null;
   Estatus?: number;
 }

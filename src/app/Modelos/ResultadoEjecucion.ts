@@ -1,5 +1,5 @@
 export interface ResultadoEjecucion {
-  CodigoResultado?: number;
+  CodigoResultadoEjecucion?: number;
   Nombre: string;
   Descripcion?: string | null;
   Estatus?: number;

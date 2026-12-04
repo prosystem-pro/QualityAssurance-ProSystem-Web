@@ -1,0 +1,58 @@
+<section class="statistics-card" aria-labelledby="execution-statistics-title">
+  <div class="statistics-heading">
+    <div class="heading-content">
+      <span class="heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M7 16v-4M12 16V7M17 16v-6"></path></svg></span>
+      <div>
+        <div id="execution-statistics-title" class="statistics-eyebrow">RESUMEN DE LA EJECUCIÓN</div>
+      </div>
+    </div>
+    <button class="refresh-button" type="button" aria-label="Actualizar estadísticas" title="Actualizar estadísticas" (click)="actualizar()" [disabled]="cargando()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"></path><path d="M5.5 9a7 7 0 0 1 11.6-2L20 12M4 12l2.9 5a7 7 0 0 0 11.6-2"></path></svg>
+    </button>
+  </div>
+  @if (cargando()) {
+    <p class="statistics-message" role="status">Cargando estadísticas…</p>
+  } @else if (error()) {
+    <div class="alert alert-warning mb-0" role="alert">
+      {{ error() }} <button class="btn btn-sm btn-outline-secondary ms-2" type="button" (click)="actualizar()">Reintentar</button>
+    </div>
+  } @else if (datosActuales(); as resumen) {
+    <div class="statistics-body">
+      <div class="chart-section">
+        <div class="subheading"><div><h3>Distribución de casos</h3></div><span>PROGRESO</span></div>
+        <app-grafica-dona [segmentos]="segmentos()"
+          [valorCentral]="(resumen.PorcentajeCompletado | number:'1.0-2') + '%'"
+          etiquetaCentral="completado" [contorno]="true" />
+      </div>
+      <div class="statistics-side">
+        <div class="stat-tile completion-tile">
+          <div class="tile-heading"><span>Casos completados</span><span class="tile-icon" aria-hidden="true">✓</span></div>
+          <strong>{{ resumen.CasosCompletados }} <small>/ {{ resumen.TotalCasos }}</small></strong>
+          <div class="progress-track" aria-hidden="true"><span [style.width.%]="resumen.PorcentajeCompletado"></span></div>
+        </div>
+        <div class="stat-tile incidence-tile">
+          <div class="tile-heading"><span>Incidencias</span><span class="tile-icon" aria-hidden="true">!</span></div>
+          @if (resumen.Incidencias.Autorizado) {
+            <strong>{{ resumen.Incidencias.Total }}</strong>
+            <div class="incidence-chart" aria-hidden="true">
+              @for (estado of resumen.Incidencias.PorEstado; track estado.Codigo) {
+                <span [class]="'incidence-state state-' + estado.Codigo"
+                  [style.width.%]="resumen.Incidencias.Total ? estado.Cantidad / resumen.Incidencias.Total * 100 : 0"></span>
+              }
+            </div>
+            <ul class="incidence-breakdown" aria-label="Incidencias por estado">
+              @for (estado of resumen.Incidencias.PorEstado; track estado.Codigo) {
+                <li [class]="'incidence-state state-' + estado.Codigo">
+                  <span>{{ estado.Nombre }}: {{ estado.Cantidad }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="permission-message">{{ resumen.Incidencias.Motivo }}</p>
+          }
+        </div>
+      </div>
+    </div>
+    @if (resumen.TotalCasos === 0) { <p class="empty-note">Esta ejecución aún no tiene casos.</p> }
+  }
+</section>

@@ -64,6 +64,7 @@ export class AdministracionComponent implements OnInit {
     { nombre: 'Dashboard', valor: 'Dashboard' },
     { nombre: 'Caso de Prueba', valor: 'CasosDePrueba' },
     { nombre: 'Ejecución de prueba', valor: 'EjecucionPrueba' },
+    { nombre: 'Incidencias', valor: 'Incidencia' },
   ] as const;
 
   readonly nombreUsuarioPorCodigo = computed(() => new Map(
@@ -226,13 +227,17 @@ export class AdministracionComponent implements OnInit {
     const codigo = this.usuarioEnEdicion();
     const codigoRol = this.formularioUsuario.CodigoRol;
     const codigosEmpresa = [...new Set(this.formularioUsuario.CodigosEmpresa)];
-    if (!nombre || (codigo === null && !clave)) {
+    if (!nombre || (codigo === null && !clave.trim())) {
       this.alertaServicio.MostrarAlerta('El nombre de usuario es obligatorio y debes indicar una contraseña al crearlo.');
       return;
     }
-    if (codigoRol === null || !this.roles().some((rol) => rol.CodigoRol === codigoRol && rol.Estatus === 1) ||
-        codigosEmpresa.length === 0) {
-      this.alertaServicio.MostrarAlerta('Selecciona un rol activo y al menos una empresa para el usuario.');
+    if ((codigo === null || codigoRol !== this.codigoRolOriginalUsuario) &&
+        (codigoRol === null || !this.roles().some((rol) => rol.CodigoRol === codigoRol && rol.Estatus === 1))) {
+      this.alertaServicio.MostrarAlerta('Selecciona un rol activo para el usuario.');
+      return;
+    }
+    if (codigosEmpresa.length === 0) {
+      this.alertaServicio.MostrarAlerta('Selecciona al menos una empresa para el usuario.');
       return;
     }
 
@@ -257,11 +262,11 @@ export class AdministracionComponent implements OnInit {
       Telefono: this.textoOpcional(this.formularioUsuario.Telefono),
       Direccion: this.textoOpcional(this.formularioUsuario.Direccion),
     };
-    if (clave) datos.Clave = clave;
+    if (clave.trim()) datos.Clave = clave;
     let usuarioGuardado = false;
     let operacion: Observable<RespuestaAdministracion<UsuarioAdministracion>>;
     if (codigo === null) {
-      datos.CodigoRol = codigoRol;
+      datos.CodigoRol = codigoRol ?? undefined;
       operacion = this.administracionServicio.CrearUsuario(datos).pipe(
         switchMap((respuesta) => {
           usuarioGuardado = true;
@@ -270,7 +275,7 @@ export class AdministracionComponent implements OnInit {
         }),
       );
     } else {
-      if (codigoRol !== this.codigoRolOriginalUsuario) datos.CodigoRol = codigoRol;
+      if (codigoRol !== null && codigoRol !== this.codigoRolOriginalUsuario) datos.CodigoRol = codigoRol;
       operacion = this.administracionServicio.EditarUsuario(codigo, datos).pipe(
         switchMap((respuesta) => {
           usuarioGuardado = true;
@@ -313,7 +318,30 @@ export class AdministracionComponent implements OnInit {
   nuevoUsuarioEmpresa(): void {
     this.asociacionEnEdicion.set(null);
     this.formularioAsociacion = this.nuevoFormularioAsociacion();
+    this.formularioAsociacion.CodigoEmpresa =
+      this.empresasDisponiblesAsociacion()[0]?.CodigoEmpresa ?? null;
     this.mostrarFormularioAsociacion.set(true);
+  }
+
+  empresasDisponiblesAsociacion(): Empresa[] {
+    const usuario = this.formularioAsociacion.CodigoUsuario;
+    if (usuario === null) return [];
+    const edicion = this.asociacionEnEdicion();
+    const asignadas = new Set(this.asociaciones()
+      .filter((asociacion) => asociacion.CodigoUsuario === usuario &&
+        !(edicion !== null && asociacion.CodigoUsuarioEmpresa === edicion))
+      .map((asociacion) => asociacion.CodigoEmpresa));
+    return this.empresas().filter((empresa) =>
+      empresa.CodigoEmpresa !== undefined && !asignadas.has(empresa.CodigoEmpresa));
+  }
+
+  cambiarUsuarioAsociacion(codigoUsuario: number | null): void {
+    this.formularioAsociacion.CodigoUsuario = codigoUsuario;
+    if (!this.empresasDisponiblesAsociacion().some(
+      (empresa) => empresa.CodigoEmpresa === this.formularioAsociacion.CodigoEmpresa,
+    )) {
+      this.formularioAsociacion.CodigoEmpresa = null;
+    }
   }
 
   editarUsuarioEmpresa(asociacion: UsuarioEmpresa): void {
@@ -333,6 +361,10 @@ export class AdministracionComponent implements OnInit {
     const { CodigoUsuario, CodigoEmpresa } = this.formularioAsociacion;
     if (CodigoUsuario === null || CodigoEmpresa === null) {
       this.alertaServicio.MostrarAlerta('Selecciona el usuario y la empresa.');
+      return;
+    }
+    if (!this.empresasDisponiblesAsociacion().some((empresa) => empresa.CodigoEmpresa === CodigoEmpresa)) {
+      this.alertaServicio.MostrarAlerta('La empresa ya está asignada al usuario o no está disponible.');
       return;
     }
     const datos: UsuarioEmpresaInput = { CodigoUsuario, CodigoEmpresa };
@@ -453,7 +485,7 @@ export class AdministracionComponent implements OnInit {
         this.rolEnEdicion.set(codigo);
         this.formularioRol = {
           NombreRol: respuesta.data.NombreRol,
-          NombresRecurso: [...respuesta.data.NombresRecurso],
+          NombresRecurso: [...new Set(['Dashboard', ...respuesta.data.NombresRecurso])],
         };
         this.mostrarFormularioRol.set(true);
         this.cargandoRol.set(false);
@@ -466,6 +498,7 @@ export class AdministracionComponent implements OnInit {
   }
 
   alternarModuloRol(valor: string, event: Event): void {
+    if (valor === 'Dashboard') return;
     const seleccionados = new Set(this.formularioRol.NombresRecurso);
     if ((event.target as HTMLInputElement).checked) seleccionados.add(valor);
     else seleccionados.delete(valor);
@@ -474,16 +507,11 @@ export class AdministracionComponent implements OnInit {
 
   guardarRol(): void {
     const NombreRol = this.formularioRol.NombreRol.trim();
-    const NombresRecurso = [...new Set(this.formularioRol.NombresRecurso)];
+    const NombresRecurso = [...new Set(['Dashboard', ...this.formularioRol.NombresRecurso])];
     if (!NombreRol) {
       this.alertaServicio.MostrarAlerta('El nombre del rol es obligatorio.');
       return;
     }
-    if (NombresRecurso.length === 0) {
-      this.alertaServicio.MostrarAlerta('Selecciona al menos un módulo para el rol.');
-      return;
-    }
-
     const datos: RolCrearInput = { NombreRol, NombresRecurso };
     const codigo = this.rolEnEdicion();
     const operacion = codigo === null
@@ -618,7 +646,7 @@ export class AdministracionComponent implements OnInit {
   }
 
   private nuevoFormularioRol(): FormularioRol {
-    return { NombreRol: '', NombresRecurso: [] };
+    return { NombreRol: '', NombresRecurso: ['Dashboard'] };
   }
 
 }

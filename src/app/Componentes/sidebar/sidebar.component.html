@@ -1,11 +1,27 @@
+<div class="mobile-header">
+  <button #menuMovilToggle class="mobile-menu-toggle" type="button" aria-controls="navegacion-principal"
+    [attr.aria-expanded]="menuMovilAbierto()" aria-label="Abrir menú de navegación"
+    (click)="alternarMenuMovil()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 6h16M4 12h16M4 18h16"></path>
+    </svg>
+  </button>
+  <span class="mobile-brand">Quality<span>Assurance</span></span>
+</div>
+@if (menuMovilAbierto()) {
+  <button class="mobile-menu-backdrop" type="button" aria-label="Cerrar menú de navegación" (click)="cerrarMenuMovil(true)"></button>
+}
 <aside
+  id="navegacion-principal"
   class="dashboard-sidebar d-flex flex-column flex-shrink-0 p-3"
+  [class.mobile-open]="menuMovilAbierto()"
   aria-label="Navegación principal"
 >
   <div class="sidebar-header d-flex align-items-center justify-content-between mb-4 px-2">
     <a
       class="brand d-inline-flex align-items-center gap-2 text-decoration-none"
-      routerLink="/dashboard"
+      [routerLink]="puedeVerDashboard ? '/dashboard' : null"
+      (click)="cerrarMenuMovil()"
     >
       <span
         class="brand-mark rounded-3 d-inline-flex align-items-center justify-content-center fw-bold"
@@ -14,6 +30,8 @@
       >
       <span class="brand-name fw-bold">Quality<span>Assurance</span></span>
     </a>
+    <button class="mobile-menu-close" type="button" aria-label="Cerrar menú de navegación"
+      (click)="cerrarMenuMovil(true)">×</button>
   </div>
 
   <div class="sidebar-user px-2 mb-4">
@@ -39,17 +57,22 @@
     <select
       id="empresa-activa"
       class="form-select form-select-sm"
-      [value]="codigoEmpresaPendiente() ?? codigoEmpresaSeleccionada() ?? ''"
-      (change)="seleccionarEmpresa($event)"
+      [ngModel]="codigoEmpresaPendiente() ?? codigoEmpresaSeleccionada() ?? ''"
+      (ngModelChange)="seleccionarEmpresa($event)"
       [disabled]="!!errorEmpresas() || empresas().length === 0 || cargandoContexto()"
     >
       @if (empresas().length === 0) {
         <option value="">{{ errorEmpresas() ? 'Error al cargar' : 'Sin empresas' }}</option>
       }
       @for (empresa of empresas(); track empresa.CodigoEmpresa) {
-        <option [value]="empresa.CodigoEmpresa">
-          {{ empresa.NombreEmpresa || 'Empresa sin nombre'
-          }}{{ empresa.EsEmpresaPrincipal ? ' · Principal' : '' }}
+        <option
+          [ngValue]="empresa.CodigoEmpresa"
+          [class.active-company-option]="esEmpresaActiva(empresa.CodigoEmpresa)"
+        >
+          {{ esEmpresaActiva(empresa.CodigoEmpresa) ? '✓ ' : ''
+          }}{{ empresa.NombreEmpresa || 'Empresa sin nombre'
+          }}{{ empresa.EsEmpresaPrincipal ? ' · Principal' : ''
+          }}{{ esEmpresaActiva(empresa.CodigoEmpresa) ? '' : '' }}
         </option>
       }
     </select>
@@ -61,9 +84,11 @@
   <nav class="sidebar-nav flex-grow-1 px-1">
     <div class="nav-section-label px-3 mb-2">MENÚ PRINCIPAL</div>
     <ul class="nav nav-pills flex-column gap-1">
+      @if (puedeVerDashboard) {
       <li class="nav-item">
         <a
           routerLink="/dashboard"
+          (click)="cerrarMenuMovil()"
           routerLinkActive="active"
           [routerLinkActiveOptions]="{ exact: true }"
           class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
@@ -86,9 +111,12 @@
           <span>Dashboard</span>
         </a>
       </li>
+      }
+      @if (puedeVerCasos) {
       <li class="nav-item">
         <a
           routerLink="/casos-de-prueba"
+          (click)="cerrarMenuMovil()"
           routerLinkActive="active"
           class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
         >
@@ -110,31 +138,12 @@
           <span>Casos de prueba</span>
         </a>
       </li>
-      <li class="nav-item">
-        <a
-          routerLink="/dashboard"
-          class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
-        >
-          <svg
-            class="nav-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M4.5 19.5h15"></path>
-            <path d="M6.5 19V8l5.5-3 5.5 3v11"></path>
-            <path d="M9 10h.01M15 10h.01M9 13h.01M15 13h.01M10 19v-3h4v3"></path>
-          </svg>
-          <span>Planes de prueba</span>
-        </a>
-      </li>
+      }
+      @if (puedeVerEjecuciones) {
       <li class="nav-item">
         <a
           routerLink="/ejecuciones-de-prueba"
+          (click)="cerrarMenuMovil()"
           routerLinkActive="active"
           class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
         >
@@ -154,50 +163,20 @@
           <span>Ejecuciones de prueba</span>
         </a>
       </li>
-      <li class="nav-item">
-        <a
-          routerLink="/dashboard"
-          class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
-        >
-          <svg
-            class="nav-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path
-              d="M13.5 4.5a2 2 0 0 0-3 1.7 2 2 0 0 1-3.4 1.4 2 2 0 0 0-2.8 2.8 2 2 0 0 1-1.4 3.4 2 2 0 0 0 0 4 2 2 0 0 1 1.4 3.4 2 2 0 0 0 2.8 2.8 2 2 0 0 1 3.4 1.4 2 2 0 0 0 4 0 2 2 0 0 1 3.4-1.4 2 2 0 0 0 2.8-2.8 2 2 0 0 1 1.4-3.4 2 2 0 0 0 0-4 2 2 0 0 1-1.4-3.4 2 2 0 0 0-2.8-2.8 2 2 0 0 1-3.4-1.4"
-            ></path>
-            <path d="M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"></path>
-          </svg>
-          <span>Automatización</span>
-        </a>
-      </li>
-      <li class="nav-item">
-        <a
-          routerLink="/dashboard"
-          class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3"
-        >
-          <svg
-            class="nav-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M5 20V6.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2V20l-7-3.5L5 20Z"></path>
-            <path d="M9 8h6M9 11h6"></path>
-          </svg>
-          <span>Hitos</span>
-        </a>
-      </li>
+      }
+      @if (puedeVerIncidencias) {
+        <li class="nav-item">
+          <a routerLink="/incidencias" routerLinkActive="active" (click)="cerrarMenuMovil()"
+            class="nav-link d-flex align-items-center gap-3 px-3 py-2 rounded-3">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5"></circle>
+              <path d="M12 7.5v5M12 16.5h.01"></path>
+            </svg>
+            <span>Incidencias</span>
+          </a>
+        </li>
+      }
     </ul>
   </nav>
 
@@ -218,11 +197,33 @@
       </div>
       @if (menuCuentaAbierto()) {
         <div class="account-menu" role="menu" (click)="$event.stopPropagation()">
+          <button
+            class="account-menu-item theme-menu-item"
+            type="button"
+            role="menuitemcheckbox"
+            [attr.aria-checked]="temaOscuro()"
+            [attr.aria-busy]="guardandoTemaOscuro()"
+            [disabled]="guardandoTemaOscuro()"
+            (click)="alternarTemaOscuro()"
+          >
+            <span class="theme-menu-icon" aria-hidden="true">{{
+              temaOscuro() ? '☾' : '☀'
+            }}</span>
+            <span class="theme-menu-label">Tema oscuro</span>
+            <span
+              class="theme-toggle"
+              [class.active]="temaOscuro()"
+              aria-hidden="true"
+            >
+              <span></span>
+            </span>
+          </button>
+          @if (puedeAdministrar) {
           <a
             routerLink="/administracion"
             class="account-menu-item"
             role="menuitem"
-            (click)="cerrarMenuCuenta()"
+            (click)="cerrarMenuMovil()"
           >
             <svg
               class="nav-icon"
@@ -241,6 +242,7 @@
             </svg>
             <span>Administración</span>
           </a>
+          }
           <a routerLink="/login" class="account-menu-item" role="menuitem" (click)="cerrarSesion()">
             <svg
               class="nav-icon"

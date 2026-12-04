@@ -13,8 +13,27 @@ export interface UsuarioSesion {
   Correo?: string | null;
   Telefono?: string | null;
   Direccion?: string | null;
+  TemaOscuro?: boolean;
   SuperAdmin?: number | null;
-  Permisos?: string[];
+  Permisos?: (string | PermisosRecursoSesion)[];
+}
+
+export interface PermisosRecursoSesion {
+  NombreRecurso: string;
+  Permisos: { NombrePermiso: string }[];
+}
+
+export function tienePermiso(
+  usuario: UsuarioSesion | null,
+  recurso: string,
+  permiso: string,
+): boolean {
+  if (usuario?.SuperAdmin === 1) return true;
+  return usuario?.Permisos?.some((item) =>
+    typeof item === 'string'
+      ? item === permiso
+      : item.NombreRecurso === recurso && item.Permisos?.some((p) => p.NombrePermiso === permiso),
+  ) ?? false;
 }
 
 interface RespuestaLogin {
@@ -34,13 +53,21 @@ interface RespuestaCambioContexto {
   };
 }
 
+interface RespuestaTemaOscuro {
+  success?: boolean;
+  message?: string;
+  data?: unknown;
+}
+
 @Injectable({
   providedIn: 'root',
 })
 export class LoginServicio {
   private readonly url = Entorno.ApiUrl;
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(private readonly http: HttpClient) {
+    this.aplicarTemaOscuro(this.ObtenerUsuario()?.TemaOscuro === true);
+  }
 
   Login(NombreUsuario: string, Clave: string): Observable<RespuestaLogin> {
     const datos = { NombreUsuario, Clave };
@@ -60,16 +87,30 @@ export class LoginServicio {
     );
   }
 
+  ActualizarTemaOscuro(temaOscuro: boolean): Observable<RespuestaTemaOscuro> {
+    return this.http
+      .put<RespuestaTemaOscuro>(`${this.url}usuario/tema-oscuro`, { TemaOscuro: temaOscuro })
+      .pipe(
+        tap(() => {
+          const usuario = this.ObtenerUsuario();
+          if (usuario) this.GuardarUsuario({ ...usuario, TemaOscuro: temaOscuro });
+        }),
+      );
+  }
+
   CambiarEmpresa(codigoEmpresa: number): Observable<RespuestaCambioContexto> {
     return this.http.post<RespuestaCambioContexto>(
       `${this.url}login/cambiar-empresa`,
       { CodigoEmpresa: codigoEmpresa },
     ).pipe(
       tap((respuesta) => {
-        if (!respuesta.data) {
+        if (!respuesta.data?.usuario || !respuesta.data.Token) {
           throw new Error('La respuesta del servidor no contiene el contexto de la sesión.');
         }
-        this.guardarContexto(respuesta.data);
+        this.guardarContexto({
+          ...respuesta.data,
+          usuario: { ...respuesta.data.usuario, CodigoEmpresa: codigoEmpresa },
+        });
       }),
     );
   }
@@ -124,6 +165,7 @@ export class LoginServicio {
   GuardarUsuario(usuario?: UsuarioSesion): void {
     if (usuario) {
       localStorage.setItem('authUsuario', JSON.stringify(usuario));
+      this.aplicarTemaOscuro(usuario.TemaOscuro === true);
     }
   }
 
@@ -132,8 +174,24 @@ export class LoginServicio {
     return datos ? JSON.parse(datos) : null;
   }
 
+  ObtenerCodigoEmpresa(): number | null {
+    const payload = this.ObtenerPayloadToken();
+    const codigoEmpresaToken = Number(payload?.CodigoEmpresa ?? payload?.codigoEmpresa);
+    if (Number.isInteger(codigoEmpresaToken) && codigoEmpresaToken > 0) {
+      return codigoEmpresaToken;
+    }
+
+    const codigoEmpresaUsuario = this.ObtenerUsuario()?.CodigoEmpresa;
+    return codigoEmpresaUsuario != null &&
+      Number.isInteger(codigoEmpresaUsuario) &&
+      codigoEmpresaUsuario > 0
+      ? codigoEmpresaUsuario
+      : null;
+  }
+
   EliminarUsuario(): void {
     localStorage.removeItem('authUsuario');
+    this.aplicarTemaOscuro(false);
   }
 
   CerrarSesion(): void {
@@ -147,5 +205,11 @@ export class LoginServicio {
     }
     this.GuardarToken('authToken', datos.Token);
     this.GuardarUsuario(datos.usuario);
+  }
+
+  private aplicarTemaOscuro(activado: boolean): void {
+    const tema = activado ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', tema);
+    document.documentElement.setAttribute('data-bs-theme', tema);
   }
 }

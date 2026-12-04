@@ -1,4 +1,4 @@
-import { HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpInterceptorFn } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, defer, finalize } from 'rxjs';
 
@@ -19,7 +19,10 @@ export class SpinnerGlobalServicio {
   }
 }
 
+export const OMITIR_SPINNER = new HttpContextToken<boolean>(() => false);
+
 export const SpinnerGlobalInterceptor: HttpInterceptorFn = (solicitud, siguiente) => {
+  if (solicitud.context.get(OMITIR_SPINNER)) return siguiente(solicitud);
   const spinner = inject(SpinnerGlobalServicio);
   spinner.mostrar();
 

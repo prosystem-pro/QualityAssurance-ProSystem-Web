@@ -1,6 +1,16 @@
 import { Component, computed, effect, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, Observable, finalize, map, switchMap } from 'rxjs';
+import {
+  concatMap,
+  finalize,
+  forkJoin,
+  from,
+  map,
+  Observable,
+  of,
+  reduce,
+  switchMap,
+} from 'rxjs';
 import {
   CasosPruebaServicio,
   CasoPruebaListado,
@@ -14,6 +24,11 @@ import { CasoPrueba } from '../../Modelos/CasoPrueba';
 import { EstadoCaso } from '../../Modelos/EstadoCaso';
 import { Prioridad } from '../../Modelos/Prioridad';
 import { TipoPrueba } from '../../Modelos/TipoPrueba';
+import {
+  DetalleEjecucionRespuesta,
+  EjecucionPruebaRespuesta,
+  EjecucionesPruebaServicio,
+} from '../../Servicios/Api/EjecucionesPruebaServicio';
 import { AlertaServicio } from '../../Servicios/Compartidos/Alerta-Servicio';
 import { EmpresaSeleccionadaServicio } from '../../Servicios/Compartidos/EmpresaSeleccionadaServicio';
 
@@ -21,12 +36,25 @@ type VistaCasos = 'casos' | 'carpetas' | 'catalogos';
 type CatalogoActivo = 'tipos' | 'prioridades' | 'estados';
 interface FormularioCatalogo {
   nombre: string;
-  descripcion: string;
   orden: number;
   estatus: number;
 }
 
-type FormularioCasoPrueba = Omit<Partial<CasoPrueba>, 'Estatus' | 'Etiquetas' | 'Descripcion' | 'EsAutomatizado'> & {
+interface OpcionAyudaCatalogo {
+  valor: string;
+  significado: string;
+}
+
+interface AyudaCatalogo {
+  titulo: string;
+  pregunta: string;
+  opciones: OpcionAyudaCatalogo[];
+}
+
+type FormularioCasoPrueba = Omit<
+  Partial<CasoPrueba>,
+  'Estatus' | 'Etiquetas' | 'Descripcion' | 'EsAutomatizado'
+> & {
   Pasos: CasoPruebaPasoInput[];
 };
 
@@ -34,7 +62,7 @@ type FormularioCasoPrueba = Omit<Partial<CasoPrueba>, 'Estatus' | 'Etiquetas' | 
   selector: 'app-casos-de-prueba',
   imports: [FormsModule],
   templateUrl: './casos-de-uso.component.html',
-  styleUrl: './casos-de-uso.component.css',
+  styleUrls: ['./casos-de-uso.component.css', './casos-de-uso.responsive.css'],
 })
 export class CasosPruebaComponent {
   readonly TipoPlantilla = { Tradicional: 1, Bdd: 2 } as const;
@@ -43,29 +71,40 @@ export class CasosPruebaComponent {
   readonly carpetas = signal<Carpeta[]>([]);
   readonly carpetasOrdenadas = computed(() => this.ordenarCarpetas(this.carpetas()));
   readonly carpetasCerradas = signal<Set<number>>(new Set());
-  readonly carpetasPorCodigo = computed(() => new Map(
-    this.carpetas().filter((carpeta) => carpeta.CodigoCarpeta !== undefined)
-      .map((carpeta) => [carpeta.CodigoCarpeta!, carpeta]),
-  ));
-  readonly codigosConHijos = computed(() => new Set(
-    this.carpetas().map((carpeta) => carpeta.CodigoCarpetaPadre)
-      .filter((codigo): codigo is number => codigo != null),
-  ));
-  readonly carpetasVisibles = computed(() => this.carpetasOrdenadas().filter((carpeta) => {
-    let padre = carpeta.CodigoCarpetaPadre ?? null;
-    const visitadas = new Set<number>();
-    while (padre !== null && !visitadas.has(padre)) {
-      if (this.carpetasCerradas().has(padre)) return false;
-      visitadas.add(padre);
-      padre = this.carpetasPorCodigo().get(padre)?.CodigoCarpetaPadre ?? null;
-    }
-    return true;
-  }));
+  readonly carpetasPorCodigo = computed(
+    () =>
+      new Map(
+        this.carpetas()
+          .filter((carpeta) => carpeta.CodigoCarpeta !== undefined)
+          .map((carpeta) => [carpeta.CodigoCarpeta!, carpeta]),
+      ),
+  );
+  readonly codigosConHijos = computed(
+    () =>
+      new Set(
+        this.carpetas()
+          .map((carpeta) => carpeta.CodigoCarpetaPadre)
+          .filter((codigo): codigo is number => codigo != null),
+      ),
+  );
+  readonly carpetasVisibles = computed(() =>
+    this.carpetasOrdenadas().filter((carpeta) => {
+      let padre = carpeta.CodigoCarpetaPadre ?? null;
+      const visitadas = new Set<number>();
+      while (padre !== null && !visitadas.has(padre)) {
+        if (this.carpetasCerradas().has(padre)) return false;
+        visitadas.add(padre);
+        padre = this.carpetasPorCodigo().get(padre)?.CodigoCarpetaPadre ?? null;
+      }
+      return true;
+    }),
+  );
   readonly casos = signal<CasoPruebaListado[]>([]);
   readonly tiposPrueba = signal<TipoPrueba[]>([]);
   readonly prioridades = signal<Prioridad[]>([]);
   readonly estadosCaso = signal<EstadoCaso[]>([]);
   readonly carpetaSeleccionada = signal<number | null>(null);
+  readonly mostrarCarpetasMovil = signal(false);
   readonly carpetaSeleccionadaActual = computed(() =>
     this.carpetas().find((carpeta) => carpeta.CodigoCarpeta === this.carpetaSeleccionada()),
   );
@@ -75,21 +114,23 @@ export class CasosPruebaComponent {
   readonly cargando = signal(false);
   readonly errorCarga = signal('');
   readonly casoResumen = signal<CasoPruebaListado | null>(null);
+  readonly resultadosEjecucionPorCaso = signal<Map<number, string>>(new Map());
+  readonly cargandoResultadosEjecucion = signal(false);
+  readonly errorResultadosEjecucion = signal(false);
   readonly casoEnEdicion = signal<number | null>(null);
   readonly carpetaEnEdicion = signal<number | null>(null);
   readonly catalogoEnEdicion = signal<number | null>(null);
   readonly mostrarFormularioCaso = signal(false);
   readonly mostrarFormularioCarpeta = signal(false);
   readonly mostrarFormularioCatalogo = signal(false);
+  readonly mostrarAyudaCatalogo = signal(false);
 
   readonly casosFiltrados = computed(() => {
     const texto = this.busqueda().trim().toLocaleLowerCase();
     const carpeta = this.carpetaSeleccionada();
     return this.casos().filter((caso) => {
       const coincideCarpeta = carpeta === null || caso.CodigoCarpeta === carpeta;
-      const coincideTexto =
-        !texto ||
-        (caso.Titulo ?? '').toLocaleLowerCase().includes(texto);
+      const coincideTexto = !texto || (caso.Titulo ?? '').toLocaleLowerCase().includes(texto);
       return coincideCarpeta && coincideTexto;
     });
   });
@@ -98,10 +139,12 @@ export class CasosPruebaComponent {
   formularioCarpeta: Omit<Partial<Carpeta>, 'Estatus'> = this.nuevoFormularioCarpeta();
   formularioCatalogo: FormularioCatalogo = this.nuevoFormularioCatalogo();
   private solicitudDatos = 0;
+  private solicitudResultadosEjecucion = 0;
   private ultimaEmpresaCargada: number | null = null;
 
   constructor(
     private readonly casosPruebaServicio: CasosPruebaServicio,
+    private readonly ejecucionesPruebaServicio: EjecucionesPruebaServicio,
     private readonly alertaServicio: AlertaServicio,
     private readonly empresaSeleccionadaServicio: EmpresaSeleccionadaServicio,
   ) {
@@ -113,6 +156,10 @@ export class CasosPruebaComponent {
         this.carpetas.set([]);
         this.casos.set([]);
         this.casoResumen.set(null);
+        this.solicitudResultadosEjecucion += 1;
+        this.resultadosEjecucionPorCaso.set(new Map());
+        this.cargandoResultadosEjecucion.set(false);
+        this.errorResultadosEjecucion.set(false);
         return;
       }
 
@@ -121,9 +168,44 @@ export class CasosPruebaComponent {
         this.carpetaSeleccionada.set(null);
         this.carpetasCerradas.set(new Set());
         this.casoResumen.set(null);
+        this.resultadosEjecucionPorCaso.set(new Map());
       }
       this.cargarDatos(codigoEmpresa);
     });
+  }
+
+  abrirResumen(caso: CasoPruebaListado): void {
+    this.casoResumen.set(caso);
+  }
+
+  nombreResultadoEjecucionCaso(codigoCaso: number | undefined): string {
+    if (this.cargandoResultadosEjecucion()) return 'Cargando…';
+    if (this.errorResultadosEjecucion()) return 'No disponible';
+    return codigoCaso === undefined
+      ? 'No Ejecutado'
+      : (this.resultadosEjecucionPorCaso().get(codigoCaso) ?? 'No Ejecutado');
+  }
+
+  claseIconoResultadoEjecucion(nombre: string): string {
+    const resultado = this.normalizarResultadoEjecucion(nombre);
+    if (resultado.includes('APROB') || resultado.includes('PASA')) return 'approved';
+    if (resultado.includes('FALL') || resultado.includes('ERROR')) return 'failed';
+    if (resultado.includes('BLOQ')) return 'blocked';
+    if (resultado.includes('OMIT')) return 'omitted';
+    if (resultado.includes('NO EJECUT') || resultado.includes('PENDIENT')) {
+      return 'not-executed';
+    }
+    return 'neutral';
+  }
+
+  iconoResultadoEjecucion(nombre: string): string {
+    const clase = this.claseIconoResultadoEjecucion(nombre);
+    if (clase === 'approved') return '✓';
+    if (clase === 'failed') return '×';
+    if (clase === 'blocked') return '!';
+    if (clase === 'omitted') return '–';
+    if (clase === 'not-executed') return '○';
+    return '·';
   }
 
   cargarDatos(codigoEmpresa = this.empresaSeleccionadaServicio.codigoEmpresa()): void {
@@ -137,25 +219,120 @@ export class CasosPruebaComponent {
       tipos: this.casosPruebaServicio.ListadoTipoPrueba(),
       prioridades: this.casosPruebaServicio.ListadoPrioridad(),
       estados: this.casosPruebaServicio.ListadoEstadoCaso(),
-    }).pipe(
-      finalize(() => {
-        if (solicitud === this.solicitudDatos) this.cargando.set(false);
+    })
+      .pipe(
+        finalize(() => {
+          if (solicitud === this.solicitudDatos) this.cargando.set(false);
+        }),
+      )
+      .subscribe({
+        next: (respuesta) => {
+          if (solicitud !== this.solicitudDatos) return;
+          this.carpetas.set(respuesta.carpetas.data);
+          this.casos.set(respuesta.casos.data);
+          this.tiposPrueba.set(respuesta.tipos.data);
+          this.prioridades.set(respuesta.prioridades.data);
+          this.estadosCaso.set(respuesta.estados.data);
+          this.cargarResultadosEjecucion(codigoEmpresa);
+        },
+        error: (error: unknown) => {
+          if (solicitud !== this.solicitudDatos) return;
+          this.errorCarga.set('No fue posible cargar los casos y sus catálogos.');
+          this.alertaServicio.MostrarError(error);
+        },
+      });
+  }
+
+  private cargarResultadosEjecucion(codigoEmpresa: number): void {
+    const solicitud = ++this.solicitudResultadosEjecucion;
+    this.cargandoResultadosEjecucion.set(true);
+    this.errorResultadosEjecucion.set(false);
+
+    forkJoin({
+      ejecuciones: this.ejecucionesPruebaServicio.Listado(codigoEmpresa),
+      resultados: this.ejecucionesPruebaServicio.ListadoResultados(codigoEmpresa),
+    })
+      .pipe(
+        switchMap(({ ejecuciones, resultados }) =>
+          this.obtenerResultadosPorCaso(ejecuciones.data, resultados.data, codigoEmpresa),
+        ),
+        finalize(() => {
+          if (solicitud === this.solicitudResultadosEjecucion) {
+            this.cargandoResultadosEjecucion.set(false);
+          }
+        }),
+      )
+      .subscribe({
+        next: (resultados) => {
+          if (
+            solicitud !== this.solicitudResultadosEjecucion ||
+            this.empresaSeleccionadaServicio.codigoEmpresa() !== codigoEmpresa
+          ) {
+            return;
+          }
+          this.resultadosEjecucionPorCaso.set(resultados);
+        },
+        error: (error: unknown) => {
+          if (solicitud !== this.solicitudResultadosEjecucion) return;
+          this.errorResultadosEjecucion.set(true);
+          this.alertaServicio.MostrarError(error);
+        },
+      });
+  }
+
+  private obtenerResultadosPorCaso(
+    ejecuciones: EjecucionPruebaRespuesta[],
+    catalogoResultados: { CodigoResultadoEjecucion?: number; Nombre: string }[],
+    codigoEmpresa: number,
+  ): Observable<Map<number, string>> {
+    const ordenadas = [...ejecuciones].sort(
+      (a, b) => this.fechaEjecucion(b) - this.fechaEjecucion(a),
+    );
+    const resultadoPorCodigo = new Map(
+      catalogoResultados.map((resultado) => [resultado.CodigoResultadoEjecucion, resultado.Nombre]),
+    );
+    const estados = new Map<number, string>();
+    if (ordenadas.length === 0) return of(estados);
+
+    return from(ordenadas).pipe(
+      concatMap((ejecucion) => {
+        if (ejecucion.Detalles?.length) return of(ejecucion.Detalles);
+        if (ejecucion.CodigoEjecucionPrueba === undefined) return of([]);
+        return this.ejecucionesPruebaServicio
+          .Obtener(ejecucion.CodigoEjecucionPrueba, codigoEmpresa)
+          .pipe(map((respuesta) => respuesta.data.Detalles ?? []));
       }),
-    ).subscribe({
-      next: (respuesta) => {
-        if (solicitud !== this.solicitudDatos) return;
-        this.carpetas.set(respuesta.carpetas.data);
-        this.casos.set(respuesta.casos.data);
-        this.tiposPrueba.set(respuesta.tipos.data);
-        this.prioridades.set(respuesta.prioridades.data);
-        this.estadosCaso.set(respuesta.estados.data);
-      },
-      error: (error: unknown) => {
-        if (solicitud !== this.solicitudDatos) return;
-        this.errorCarga.set('No fue posible cargar los casos y sus catálogos.');
-        this.alertaServicio.MostrarError(error);
-      },
-    });
+      reduce((estadosActuales, detalles) => {
+        for (const detalle of detalles) {
+          if (estadosActuales.has(detalle.CodigoCasoPrueba)) continue;
+          const codigoResultado =
+            detalle.CodigoResultadoEjecucion ?? detalle.Resultado?.CodigoResultadoEjecucion;
+          const nombreResultado =
+            detalle.Resultado?.Nombre ??
+            (codigoResultado == null ? undefined : resultadoPorCodigo.get(codigoResultado));
+          estadosActuales.set(
+            detalle.CodigoCasoPrueba,
+            codigoResultado == null
+              ? 'No Ejecutado'
+              : (nombreResultado ?? `Resultado ${codigoResultado}`),
+          );
+        }
+        return estadosActuales;
+      }, estados),
+    );
+  }
+
+  private fechaEjecucion(ejecucion: EjecucionPruebaRespuesta): number {
+    const fecha =
+      ejecucion.FechaEjecucion ?? ejecucion.FechaUltimaModificacion ?? ejecucion.FechaCreacion;
+    return fecha ? Date.parse(String(fecha)) || 0 : 0;
+  }
+
+  private normalizarResultadoEjecucion(nombre: string): string {
+    return nombre
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLocaleUpperCase();
   }
 
   cambiarVista(vista: VistaCasos): void {
@@ -187,8 +364,15 @@ export class CasosPruebaComponent {
       this.alertaServicio.MostrarAlerta('Selecciona una empresa antes de crear casos.');
       return;
     }
-    if (!this.carpetas().length || !this.prioridades().length || !this.tiposPrueba().length || !this.estadosCaso().length) {
-      this.alertaServicio.MostrarAlerta('Crea al menos una carpeta, prioridad, tipo de prueba y estado antes de agregar un caso.');
+    if (
+      !this.carpetas().length ||
+      !this.prioridades().length ||
+      !this.tiposPrueba().length ||
+      !this.estadosCaso().length
+    ) {
+      this.alertaServicio.MostrarAlerta(
+        'Crea al menos una carpeta, prioridad, tipo de prueba y estado antes de agregar un caso.',
+      );
       return;
     }
 
@@ -238,28 +422,37 @@ export class CasosPruebaComponent {
 
   eliminarPasoCaso(indice: number): void {
     this.formularioCaso.Pasos.splice(indice, 1);
-    this.formularioCaso.Pasos.forEach((paso, posicion) => paso.Orden = posicion + 1);
+    this.formularioCaso.Pasos.forEach((paso, posicion) => (paso.Orden = posicion + 1));
   }
 
   guardarCaso(): void {
     const codigoEmpresa = this.empresaSeleccionadaServicio.codigoEmpresa();
     const titulo = this.formularioCaso.Titulo?.trim();
-    const tipoPlantilla = Number(this.formularioCaso.TipoPlantilla) === this.TipoPlantilla.Bdd
-      ? this.TipoPlantilla.Bdd
-      : this.TipoPlantilla.Tradicional;
+    const tipoPlantilla =
+      Number(this.formularioCaso.TipoPlantilla) === this.TipoPlantilla.Bdd
+        ? this.TipoPlantilla.Bdd
+        : this.TipoPlantilla.Tradicional;
     const tiempoEstimado = this.formularioCaso.TiempoEstimadoMinutos;
-    const tiempoValido = tiempoEstimado == null ||
+    const tiempoValido =
+      tiempoEstimado == null ||
       (Number.isInteger(Number(tiempoEstimado)) && Number(tiempoEstimado) >= 0);
     if (!tiempoValido) {
-      this.alertaServicio.MostrarAlerta('El tiempo estimado debe ser un número entero igual o mayor que cero.');
+      this.alertaServicio.MostrarAlerta(
+        'El tiempo estimado debe ser un número entero igual o mayor que cero.',
+      );
       return;
     }
-    if (codigoEmpresa === null || !titulo ||
-        this.formularioCaso.CodigoCarpeta === undefined ||
-        this.formularioCaso.CodigoPrioridad === undefined ||
-        this.formularioCaso.CodigoTipoPrueba === undefined ||
-        this.formularioCaso.CodigoEstadoCaso === undefined) {
-      this.alertaServicio.MostrarAlerta('Completa los campos obligatorios y selecciona una empresa.');
+    if (
+      codigoEmpresa === null ||
+      !titulo ||
+      this.formularioCaso.CodigoCarpeta === undefined ||
+      this.formularioCaso.CodigoPrioridad === undefined ||
+      this.formularioCaso.CodigoTipoPrueba === undefined ||
+      this.formularioCaso.CodigoEstadoCaso === undefined
+    ) {
+      this.alertaServicio.MostrarAlerta(
+        'Completa los campos obligatorios y selecciona una empresa.',
+      );
       return;
     }
 
@@ -280,18 +473,20 @@ export class CasosPruebaComponent {
       Precondiciones: this.formularioCaso.Precondiciones?.trim() || null,
       TipoPlantilla: tipoPlantilla,
       TiempoEstimadoMinutos: tiempoEstimado == null ? null : Number(tiempoEstimado),
-      EscenarioBdd: tipoPlantilla === this.TipoPlantilla.Bdd
-        ? this.formularioCaso.EscenarioBdd?.trim() || null
-        : null,
+      EscenarioBdd:
+        tipoPlantilla === this.TipoPlantilla.Bdd
+          ? this.formularioCaso.EscenarioBdd?.trim() || null
+          : null,
     };
     if (tipoPlantilla === this.TipoPlantilla.Tradicional) {
       datos.Pasos = pasos;
     } else {
       delete datos.Pasos;
     }
-    const operacion = codigo === null
-      ? this.casosPruebaServicio.CrearCasoPrueba(datos, codigoEmpresa)
-      : this.casosPruebaServicio.EditarCasoPrueba(codigo, datos, codigoEmpresa);
+    const operacion =
+      codigo === null
+        ? this.casosPruebaServicio.CrearCasoPrueba(datos, codigoEmpresa)
+        : this.casosPruebaServicio.EditarCasoPrueba(codigo, datos, codigoEmpresa);
 
     this.procesarGuardado(operacion, () => this.mostrarFormularioCaso.set(false));
   }
@@ -300,26 +495,31 @@ export class CasosPruebaComponent {
     const codigo = caso.CodigoCasoPrueba;
     const codigoEmpresa = this.empresaSeleccionadaServicio.codigoEmpresa();
     if (codigo === undefined || codigoEmpresa === null) {
-      this.alertaServicio.MostrarAlerta('No se puede eliminar el caso sin código o empresa seleccionada.');
+      this.alertaServicio.MostrarAlerta(
+        'No se puede eliminar el caso sin código o empresa seleccionada.',
+      );
       return;
     }
-    void this.alertaServicio.Confirmacion(
-      '¿Eliminar caso de prueba?',
-      `Se eliminará "${caso.Titulo}". Esta acción no se puede deshacer.`,
-      'Eliminar',
-    ).then((confirmado) => {
-      if (!confirmado) return;
-      this.cargando.set(true);
-      this.casosPruebaServicio.EliminarCasoPrueba(codigo, codigoEmpresa).pipe(
-        finalize(() => this.cargando.set(false)),
-      ).subscribe({
-        next: (respuesta) => {
-          this.alertaServicio.MostrarExito(respuesta.message);
-          this.cargarDatos();
-        },
-        error: (error: unknown) => this.alertaServicio.MostrarError(error),
+    void this.alertaServicio
+      .Confirmacion(
+        '¿Eliminar caso de prueba?',
+        `Se eliminará "${caso.Titulo}". Esta acción no se puede deshacer.`,
+        'Eliminar',
+      )
+      .then((confirmado) => {
+        if (!confirmado) return;
+        this.cargando.set(true);
+        this.casosPruebaServicio
+          .EliminarCasoPrueba(codigo, codigoEmpresa)
+          .pipe(finalize(() => this.cargando.set(false)))
+          .subscribe({
+            next: (respuesta) => {
+              this.alertaServicio.MostrarExito(respuesta.message);
+              this.cargarDatos();
+            },
+            error: (error: unknown) => this.alertaServicio.MostrarError(error),
+          });
       });
-    });
   }
 
   abrirNuevaCarpeta(): void {
@@ -364,9 +564,10 @@ export class CasosPruebaComponent {
       NombreCarpeta: nombreCarpeta,
       CodigoCarpetaPadre: this.formularioCarpeta.CodigoCarpetaPadre || null,
     };
-    const operacion = codigo === null
-      ? this.casosPruebaServicio.CrearCarpeta(datos, codigoEmpresa)
-      : this.casosPruebaServicio.EditarCarpeta(codigo, datos, codigoEmpresa);
+    const operacion =
+      codigo === null
+        ? this.casosPruebaServicio.CrearCarpeta(datos, codigoEmpresa)
+        : this.casosPruebaServicio.EditarCarpeta(codigo, datos, codigoEmpresa);
 
     this.procesarGuardado(operacion, () => this.mostrarFormularioCarpeta.set(false));
   }
@@ -375,29 +576,30 @@ export class CasosPruebaComponent {
     const codigo = carpeta.CodigoCarpeta;
     const codigoEmpresa = this.empresaSeleccionadaServicio.codigoEmpresa();
     if (codigo === undefined || codigoEmpresa === null) {
-      this.alertaServicio.MostrarAlerta('No se puede eliminar la carpeta sin código o empresa seleccionada.');
+      this.alertaServicio.MostrarAlerta(
+        'No se puede eliminar la carpeta sin código o empresa seleccionada.',
+      );
       return;
     }
-    void this.alertaServicio.Confirmacion(
-      '¿Eliminar carpeta?',
-      `Se eliminará "${carpeta.NombreCarpeta}".`,
-      'Eliminar',
-    ).then((confirmado) => {
-      if (!confirmado) return;
-      this.cargando.set(true);
-      this.casosPruebaServicio.EliminarCarpeta(codigo, codigoEmpresa).pipe(
-        finalize(() => this.cargando.set(false)),
-      ).subscribe({
-        next: (respuesta) => {
-          if (this.carpetaSeleccionada() === carpeta.CodigoCarpeta) {
-            this.carpetaSeleccionada.set(null);
-          }
-          this.alertaServicio.MostrarExito(respuesta.message);
-          this.cargarDatos();
-        },
-        error: (error: unknown) => this.alertaServicio.MostrarError(error),
+    void this.alertaServicio
+      .Confirmacion('¿Eliminar carpeta?', `Se eliminará "${carpeta.NombreCarpeta}".`, 'Eliminar')
+      .then((confirmado) => {
+        if (!confirmado) return;
+        this.cargando.set(true);
+        this.casosPruebaServicio
+          .EliminarCarpeta(codigo, codigoEmpresa)
+          .pipe(finalize(() => this.cargando.set(false)))
+          .subscribe({
+            next: (respuesta) => {
+              if (this.carpetaSeleccionada() === carpeta.CodigoCarpeta) {
+                this.carpetaSeleccionada.set(null);
+              }
+              this.alertaServicio.MostrarExito(respuesta.message);
+              this.cargarDatos();
+            },
+            error: (error: unknown) => this.alertaServicio.MostrarError(error),
+          });
       });
-    });
   }
 
   iniciarArrastreCarpeta(carpeta: Carpeta, event: DragEvent): void {
@@ -428,25 +630,66 @@ export class CasosPruebaComponent {
     if (this.cargando()) return;
 
     const codigoTransferido = Number(event.dataTransfer?.getData('text/plain'));
-    const codigoEnArrastre = this.carpetaArrastrada()?.CodigoCarpeta
-      ?? (Number.isInteger(codigoTransferido) && codigoTransferido > 0 ? codigoTransferido : undefined);
-    const arrastrada = this.carpetas().find((carpeta) => carpeta.CodigoCarpeta === codigoEnArrastre);
+    const codigoEnArrastre =
+      this.carpetaArrastrada()?.CodigoCarpeta ??
+      (Number.isInteger(codigoTransferido) && codigoTransferido > 0
+        ? codigoTransferido
+        : undefined);
+    const arrastrada = this.carpetas().find(
+      (carpeta) => carpeta.CodigoCarpeta === codigoEnArrastre,
+    );
     const codigoMovido = arrastrada?.CodigoCarpeta;
     if (!arrastrada || codigoMovido === undefined || carpetaDestino.CodigoCarpeta === undefined) {
-      this.alertaServicio.MostrarAlerta('No se pudo identificar la carpeta arrastrada. Intenta nuevamente desde el asa.');
+      this.alertaServicio.MostrarAlerta(
+        'No se pudo identificar la carpeta arrastrada. Intenta nuevamente desde el asa.',
+      );
       return;
     }
 
+    this.reordenarCarpeta(arrastrada, carpetaDestino);
+  }
+
+  puedeMoverCarpeta(carpeta: Carpeta, direccion: -1 | 1): boolean {
+    if (carpeta.CodigoCarpeta === undefined) return false;
+    const hermanas = this.carpetasOrdenadas().filter((actual) => this.mismoNivel(actual, carpeta));
+    const indice = hermanas.findIndex((actual) => actual.CodigoCarpeta === carpeta.CodigoCarpeta);
+    return indice >= 0 && indice + direccion >= 0 && indice + direccion < hermanas.length;
+  }
+
+  moverCarpeta(carpeta: Carpeta, direccion: -1 | 1): void {
+    if (this.cargando()) return;
+    const hermanas = this.carpetasOrdenadas().filter((actual) => this.mismoNivel(actual, carpeta));
+    const indice = hermanas.findIndex((actual) => actual.CodigoCarpeta === carpeta.CodigoCarpeta);
+    const destino = indice >= 0 ? hermanas[indice + direccion] : undefined;
+    if (carpeta.CodigoCarpeta === undefined || !destino || destino.CodigoCarpeta === undefined) {
+      this.alertaServicio.MostrarAlerta('No se pudo mover la carpeta a esa posición.');
+      return;
+    }
+    this.reordenarCarpeta(carpeta, destino);
+  }
+
+  private reordenarCarpeta(arrastrada: Carpeta, carpetaDestino: Carpeta): void {
+    const codigoMovido = arrastrada.CodigoCarpeta;
+    if (codigoMovido === undefined || carpetaDestino.CodigoCarpeta === undefined) {
+      this.alertaServicio.MostrarAlerta('No se pudo identificar la carpeta que deseas mover.');
+      return;
+    }
     if (!this.mismoNivel(arrastrada, carpetaDestino)) {
       this.alertaServicio.MostrarAlerta('Solo puedes reordenar carpetas dentro del mismo nivel.');
       return;
     }
 
-    const hermanas = this.carpetasOrdenadas().filter((carpeta) => this.mismoNivel(carpeta, arrastrada));
+    const hermanas = this.carpetasOrdenadas().filter((carpeta) =>
+      this.mismoNivel(carpeta, arrastrada),
+    );
     const indiceActual = hermanas.findIndex((carpeta) => carpeta.CodigoCarpeta === codigoMovido);
-    const indiceDestino = hermanas.findIndex((carpeta) => carpeta.CodigoCarpeta === carpetaDestino.CodigoCarpeta);
+    const indiceDestino = hermanas.findIndex(
+      (carpeta) => carpeta.CodigoCarpeta === carpetaDestino.CodigoCarpeta,
+    );
     if (indiceActual < 0 || indiceDestino < 0) {
-      this.alertaServicio.MostrarAlerta('No se pudo calcular la posición de la carpeta. Intenta nuevamente.');
+      this.alertaServicio.MostrarAlerta(
+        'No se pudo calcular la posición de la carpeta. Intenta nuevamente.',
+      );
       return;
     }
 
@@ -464,21 +707,26 @@ export class CasosPruebaComponent {
     const nuevoOrden = indiceDestino + 1;
     const solicitud = ++this.solicitudDatos;
     this.cargando.set(true);
-    this.casosPruebaServicio.EditarCarpeta(codigoMovido, { Orden: nuevoOrden }, codigoEmpresa).pipe(
-      switchMap((respuestaEdicion) => this.casosPruebaServicio.ListadoCarpeta(codigoEmpresa).pipe(
-        map((respuestaListado) => ({ respuestaEdicion, respuestaListado })),
-      )),
-      finalize(() => {
-        if (solicitud === this.solicitudDatos) this.cargando.set(false);
-      }),
-    ).subscribe({
-      next: (respuesta) => {
-        if (solicitud !== this.solicitudDatos) return;
-        this.carpetas.set(respuesta.respuestaListado.data);
-        this.alertaServicio.MostrarExito(respuesta.respuestaEdicion.message);
-      },
-      error: (error: unknown) => this.alertaServicio.MostrarError(error),
-    });
+    this.casosPruebaServicio
+      .EditarCarpeta(codigoMovido, { Orden: nuevoOrden }, codigoEmpresa)
+      .pipe(
+        switchMap((respuestaEdicion) =>
+          this.casosPruebaServicio
+            .ListadoCarpeta(codigoEmpresa)
+            .pipe(map((respuestaListado) => ({ respuestaEdicion, respuestaListado }))),
+        ),
+        finalize(() => {
+          if (solicitud === this.solicitudDatos) this.cargando.set(false);
+        }),
+      )
+      .subscribe({
+        next: (respuesta) => {
+          if (solicitud !== this.solicitudDatos) return;
+          this.carpetas.set(respuesta.respuestaListado.data);
+          this.alertaServicio.MostrarExito(respuesta.respuestaEdicion.message);
+        },
+        error: (error: unknown) => this.alertaServicio.MostrarError(error),
+      });
   }
 
   finalizarArrastreCarpeta(): void {
@@ -490,11 +738,13 @@ export class CasosPruebaComponent {
     this.catalogoActivo.set(catalogo);
     this.catalogoEnEdicion.set(null);
     this.mostrarFormularioCatalogo.set(false);
+    this.mostrarAyudaCatalogo.set(false);
   }
 
   abrirNuevoCatalogo(): void {
     this.catalogoEnEdicion.set(null);
     this.formularioCatalogo = this.nuevoFormularioCatalogo();
+    this.mostrarAyudaCatalogo.set(false);
     this.mostrarFormularioCatalogo.set(true);
   }
 
@@ -507,10 +757,10 @@ export class CasosPruebaComponent {
     this.catalogoEnEdicion.set(codigo);
     this.formularioCatalogo = {
       nombre: this.obtenerNombreCatalogo(elemento),
-      descripcion: 'Descripcion' in elemento ? elemento.Descripcion ?? '' : '',
-      orden: 'Orden' in elemento ? elemento.Orden ?? 1 : 1,
+      orden: 'Orden' in elemento ? (elemento.Orden ?? 1) : 1,
       estatus: Number(elemento.Estatus ?? 1),
     };
+    this.mostrarAyudaCatalogo.set(false);
     this.mostrarFormularioCatalogo.set(true);
   }
 
@@ -523,33 +773,96 @@ export class CasosPruebaComponent {
     if (this.catalogoActivo() === 'tipos') {
       const datos: TipoPrueba = {
         NombreTipoPrueba: nombre,
-        Descripcion: this.formularioCatalogo.descripcion.trim() || null,
-        Estatus: estatus,
       };
-      operacion = codigo === null
-        ? this.casosPruebaServicio.CrearTipoPrueba(datos)
-        : this.casosPruebaServicio.EditarTipoPrueba(codigo, datos);
+      operacion =
+        codigo === null
+          ? this.casosPruebaServicio.CrearTipoPrueba(datos)
+          : this.casosPruebaServicio.EditarTipoPrueba(codigo, { ...datos, Estatus: estatus });
     } else if (this.catalogoActivo() === 'prioridades') {
       const datos: Prioridad = {
         NombrePrioridad: nombre,
         Orden: Number(this.formularioCatalogo.orden),
-        Estatus: estatus,
       };
-      operacion = codigo === null
-        ? this.casosPruebaServicio.CrearPrioridad(datos)
-        : this.casosPruebaServicio.EditarPrioridad(codigo, datos);
+      operacion =
+        codigo === null
+          ? this.casosPruebaServicio.CrearPrioridad(datos)
+          : this.casosPruebaServicio.EditarPrioridad(codigo, { ...datos, Estatus: estatus });
     } else {
       const datos: EstadoCaso = {
         NombreEstadoCaso: nombre,
-        Descripcion: this.formularioCatalogo.descripcion.trim() || null,
-        Estatus: estatus,
       };
-      operacion = codigo === null
-        ? this.casosPruebaServicio.CrearEstadoCaso(datos)
-        : this.casosPruebaServicio.EditarEstadoCaso(codigo, datos);
+      operacion =
+        codigo === null
+          ? this.casosPruebaServicio.CrearEstadoCaso(datos)
+          : this.casosPruebaServicio.EditarEstadoCaso(codigo, { ...datos, Estatus: estatus });
     }
 
     this.procesarGuardado(operacion, () => this.mostrarFormularioCatalogo.set(false));
+  }
+
+  alternarAyudaCatalogo(): void {
+    this.mostrarAyudaCatalogo.update((visible) => !visible);
+  }
+
+  nombreCatalogoActivo(): string {
+    if (this.catalogoActivo() === 'tipos') return 'Tipo de prueba';
+    if (this.catalogoActivo() === 'prioridades') return 'Prioridad';
+    return 'Estado';
+  }
+
+  ayudaActualCatalogo(): AyudaCatalogo {
+    if (this.catalogoActivo() === 'tipos') {
+      return {
+        titulo: 'Tipo de prueba',
+        pregunta: '¿Qué aspecto del sistema estás verificando?',
+        opciones: [
+          {
+            valor: 'Funcional',
+            significado: 'Verifica que la característica haga lo que debe hacer.',
+          },
+          {
+            valor: 'Regresión',
+            significado: 'Asegura que lo que ya funcionaba siga funcionando tras cambios.',
+          },
+          { valor: 'Humo', significado: 'Prueba rápida: ¿el sistema arranca y está accesible?' },
+          {
+            valor: 'Integración',
+            significado: 'Verifica que varios módulos se comuniquen correctamente.',
+          },
+          {
+            valor: 'Rendimiento',
+            significado: 'Mide velocidad, tiempos de respuesta y capacidad.',
+          },
+          { valor: 'Seguridad', significado: 'Valida permisos, acceso y protección de datos.' },
+        ],
+      };
+    }
+
+    if (this.catalogoActivo() === 'prioridades') {
+      return {
+        titulo: 'Prioridad',
+        pregunta: '¿Qué tan importante es este caso?',
+        opciones: [
+          { valor: 'Alta', significado: 'Crítico: debe probarse siempre y primero.' },
+          { valor: 'Media', significado: 'Importante: se prueba después de los críticos.' },
+          { valor: 'Baja', significado: 'Menos urgente: se prueba cuando haya disponibilidad.' },
+        ],
+      };
+    }
+
+    return {
+      titulo: 'Estado del caso',
+      pregunta: '¿En qué etapa está este caso de prueba?',
+      opciones: [
+        { valor: 'Borrador', significado: 'En redacción, no está listo para usarse aún.' },
+        { valor: 'Listo / Aprobado', significado: 'Terminado y disponible para ejecutar.' },
+        { valor: 'Obsoleto', significado: 'Ya no se usa, se mantiene solo como historial.' },
+        {
+          valor: 'Pendiente de Revisión',
+          significado: 'Escrito, esperando validación de otra persona.',
+        },
+      ],
+    };
   }
 
   confirmarEliminarElementoCatalogo(elemento: TipoPrueba | Prioridad | EstadoCaso): void {
@@ -559,30 +872,28 @@ export class CasosPruebaComponent {
       return;
     }
     const nombre = this.obtenerNombreCatalogo(elemento);
-    void this.alertaServicio.Confirmacion(
-      '¿Eliminar elemento?',
-      `Se eliminará "${nombre}".`,
-      'Eliminar',
-    ).then((confirmado) => {
-      if (!confirmado) return;
-      let operacion: Observable<RespuestaCasosPrueba<unknown>>;
-      if (this.catalogoActivo() === 'tipos') {
-        operacion = this.casosPruebaServicio.EliminarTipoPrueba(codigo);
-      } else if (this.catalogoActivo() === 'prioridades') {
-        operacion = this.casosPruebaServicio.EliminarPrioridad(codigo);
-      } else {
-        operacion = this.casosPruebaServicio.EliminarEstadoCaso(codigo);
-      }
+    void this.alertaServicio
+      .Confirmacion('¿Eliminar elemento?', `Se eliminará "${nombre}".`, 'Eliminar')
+      .then((confirmado) => {
+        if (!confirmado) return;
+        let operacion: Observable<RespuestaCasosPrueba<unknown>>;
+        if (this.catalogoActivo() === 'tipos') {
+          operacion = this.casosPruebaServicio.EliminarTipoPrueba(codigo);
+        } else if (this.catalogoActivo() === 'prioridades') {
+          operacion = this.casosPruebaServicio.EliminarPrioridad(codigo);
+        } else {
+          operacion = this.casosPruebaServicio.EliminarEstadoCaso(codigo);
+        }
 
-      this.cargando.set(true);
-      operacion.pipe(finalize(() => this.cargando.set(false))).subscribe({
-        next: (respuesta) => {
-          this.alertaServicio.MostrarExito(respuesta.message);
-          this.cargarDatos();
-        },
-        error: (error: unknown) => this.alertaServicio.MostrarError(error),
+        this.cargando.set(true);
+        operacion.pipe(finalize(() => this.cargando.set(false))).subscribe({
+          next: (respuesta) => {
+            this.alertaServicio.MostrarExito(respuesta.message);
+            this.cargarDatos();
+          },
+          error: (error: unknown) => this.alertaServicio.MostrarError(error),
+        });
       });
-    });
   }
 
   obtenerNombreCatalogo(elemento: TipoPrueba | Prioridad | EstadoCaso): string {
@@ -600,7 +911,10 @@ export class CasosPruebaComponent {
 
   obtenerNombreCarpeta(codigo: number | undefined): string {
     if (codigo === undefined) return 'Carpeta';
-    return this.carpetas().find((carpeta) => carpeta.CodigoCarpeta === codigo)?.NombreCarpeta ?? 'Carpeta';
+    return (
+      this.carpetas().find((carpeta) => carpeta.CodigoCarpeta === codigo)?.NombreCarpeta ??
+      'Carpeta'
+    );
   }
 
   obtenerCantidadCasos(codigoCarpeta: number | undefined): number {
@@ -609,15 +923,23 @@ export class CasosPruebaComponent {
   }
 
   obtenerNombrePrioridad(codigo: number): string {
-    return this.prioridades().find((prioridad) => prioridad.CodigoPrioridad === codigo)?.NombrePrioridad ?? '—';
+    return (
+      this.prioridades().find((prioridad) => prioridad.CodigoPrioridad === codigo)
+        ?.NombrePrioridad ?? '—'
+    );
   }
 
   obtenerNombreTipo(codigo: number): string {
-    return this.tiposPrueba().find((tipo) => tipo.CodigoTipoPrueba === codigo)?.NombreTipoPrueba ?? '—';
+    return (
+      this.tiposPrueba().find((tipo) => tipo.CodigoTipoPrueba === codigo)?.NombreTipoPrueba ?? '—'
+    );
   }
 
   obtenerNombreEstado(codigo: number): string {
-    return this.estadosCaso().find((estado) => estado.CodigoEstadoCaso === codigo)?.NombreEstadoCaso ?? '—';
+    return (
+      this.estadosCaso().find((estado) => estado.CodigoEstadoCaso === codigo)?.NombreEstadoCaso ??
+      '—'
+    );
   }
 
   obtenerProfundidad(carpeta: Carpeta): number {
@@ -628,7 +950,9 @@ export class CasosPruebaComponent {
     while (padre !== null && !visitadas.has(padre)) {
       visitadas.add(padre);
       profundidad += 1;
-      padre = this.carpetas().find((elemento) => elemento.CodigoCarpeta === padre)?.CodigoCarpetaPadre ?? null;
+      padre =
+        this.carpetas().find((elemento) => elemento.CodigoCarpeta === padre)?.CodigoCarpetaPadre ??
+        null;
     }
     return profundidad;
   }
@@ -636,13 +960,16 @@ export class CasosPruebaComponent {
   obtenerCarpetasPadreDisponibles(): Carpeta[] {
     const codigoEditado = this.carpetaEnEdicion();
     return this.carpetas().filter((carpeta) => {
-      if (codigoEditado === null || carpeta.CodigoCarpeta === codigoEditado) return codigoEditado === null;
+      if (codigoEditado === null || carpeta.CodigoCarpeta === codigoEditado)
+        return codigoEditado === null;
       let padre = carpeta.CodigoCarpetaPadre ?? null;
       const visitadas = new Set<number>();
       while (padre !== null && !visitadas.has(padre)) {
         if (padre === codigoEditado) return false;
         visitadas.add(padre);
-        padre = this.carpetas().find((elemento) => elemento.CodigoCarpeta === padre)?.CodigoCarpetaPadre ?? null;
+        padre =
+          this.carpetas().find((elemento) => elemento.CodigoCarpeta === padre)
+            ?.CodigoCarpetaPadre ?? null;
       }
       return true;
     });
@@ -724,10 +1051,8 @@ export class CasosPruebaComponent {
   private nuevoFormularioCatalogo(): FormularioCatalogo {
     return {
       nombre: '',
-      descripcion: '',
       orden: 1,
       estatus: 1,
     };
   }
-
 }

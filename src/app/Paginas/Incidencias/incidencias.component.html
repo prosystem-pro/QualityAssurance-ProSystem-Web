@@ -1,0 +1,351 @@
+<main class="incidencias-page">
+  <header class="page-header">
+    <h1>Listado de incidencias</h1>
+    <a class="btn btn-outline-secondary" routerLink="/ejecuciones-de-prueba">Ir a ejecuciones</a>
+  </header>
+
+  @if (origen() || editando) {
+    <div class="inc-modal-backdrop" (click)="!guardando() && cancelarFormulario()">
+    <section appEnfoqueModal class="inc-modal form-modal" role="dialog" aria-modal="true" aria-labelledby="inc-form-title"
+      (click)="$event.stopPropagation()" (keydown.escape)="!guardando() && cancelarFormulario()">
+      <header class="modal-header-inc">
+        <div><span class="modal-kicker">INCIDENCIAS</span><h2 id="inc-form-title" class="h5 mb-0">{{ editando ? 'Editar incidencia' : 'Crear incidencia' }}</h2></div>
+        <button type="button" class="close-modal" aria-label="Cerrar formulario" autofocus [disabled]="guardando()" (click)="cancelarFormulario()">×</button>
+      </header>
+      <div class="modal-content-inc">
+      @if (origen(); as caso) {
+        <p class="origin-card"><span>Caso de prueba</span><strong>{{ caso.titulo }}</strong></p>
+      }
+      <form (ngSubmit)="guardar()">
+        <div class="row g-3">
+          <div class="col-md-8">
+            <label for="inc-titulo" class="form-label">Título <span class="text-danger">*</span></label>
+            <input id="inc-titulo" class="form-control" name="titulo" [(ngModel)]="titulo" maxlength="256" required>
+          </div>
+          <div class="col-md-4">
+            <label for="inc-prioridad" class="form-label">Prioridad <span class="text-danger">*</span></label>
+            <select id="inc-prioridad" class="form-select" name="prioridad" [(ngModel)]="prioridad" [disabled]="cargandoCatalogo() || !!errorCatalogo()" [required]="!editando">
+              <option [ngValue]="null">Selecciona una prioridad</option>
+              @if (prioridadActualFueraDeCatalogo(); as actual) {
+                <option [ngValue]="actual.CodigoPrioridad">{{ actual.NombrePrioridad }} (actual)</option>
+              }
+              @for (p of prioridades(); track p.CodigoPrioridad) {
+                <option [ngValue]="p.CodigoPrioridad">{{ p.NombrePrioridad }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-12">
+            <label for="inc-descripcion" class="form-label">Descripción</label>
+            <textarea id="inc-descripcion" class="form-control" name="descripcion" [(ngModel)]="descripcion" rows="3"></textarea>
+          </div>
+          @if (!editando) {
+            <div class="col-12">
+              <p class="form-label mb-1">Asignar desarrolladores <span class="text-secondary">(opcional)</span></p>
+              @if (cargandoDesarrolladores()) {
+                <p class="text-secondary small" role="status">Cargando desarrolladores…</p>
+              } @else if (errorDesarrolladores()) {
+                <p class="text-danger small">{{ errorDesarrolladores() }}</p>
+                <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cargarDesarrolladores()">Reintentar</button>
+              } @else if (desarrolladores().length === 0) {
+                <p class="text-secondary small">No hay desarrolladores disponibles.</p>
+              } @else {
+                <div class="developer-list">
+                  @for (dev of desarrolladores(); track dev.CodigoUsuario) {
+                    <label class="form-check">
+                      <input class="form-check-input" type="checkbox" [checked]="seleccionados.includes(dev.CodigoUsuario)"
+                        (change)="alternarUsuario(dev.CodigoUsuario, $event)">
+                      <span class="form-check-label">{{ dev.NombreUsuario }} @if (dev.NombreCompleto) { · {{ dev.NombreCompleto }} {{ dev.ApellidoCompleto }} }</span>
+                    </label>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+        @if (errorCatalogo()) {
+          <p class="text-danger small mt-2">{{ errorCatalogo() }}
+            @if (permiso('ListadoPrioridad')) { <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cargarPrioridades()">Reintentar</button> }
+          </p>
+        }
+        <div class="d-flex gap-2 mt-3">
+          <button type="submit" class="btn btn-primary" [disabled]="guardando() || (!editando && (cargandoCatalogo() || cargandoDesarrolladores() || !!errorCatalogo()))">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
+          <button type="button" class="btn btn-outline-secondary" [disabled]="guardando()" (click)="cancelarFormulario()">Cancelar</button>
+        </div>
+      </form>
+      </div>
+    </section>
+    </div>
+  }
+
+  @if (permiso('ListadoIncidencia') || permiso('ListadoMisIncidencias')) {
+    <section class="panel list-panel">
+      <form class="row g-2 align-items-end mb-3" (ngSubmit)="cargarListado()">
+        <div class="col-sm-6 col-lg-3">
+          <label for="filtro-estado" class="form-label">Estado</label>
+          <select id="filtro-estado" name="filtroEstado" class="form-select" [(ngModel)]="filtros.Estado">
+            <option value="">Todos</option>
+            @for (estado of estados; track estado.codigo) {
+              <option [value]="estado.codigo">{{ estado.nombre }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+          <label for="filtro-prioridad" class="form-label">Prioridad</label>
+          <select id="filtro-prioridad" name="filtroPrioridad" class="form-select" [(ngModel)]="filtros.CodigoPrioridad" [disabled]="cargandoCatalogo() || !!errorCatalogo()">
+            <option [ngValue]="null">Todas</option>
+            @for (p of prioridades(); track p.CodigoPrioridad) { <option [ngValue]="p.CodigoPrioridad">{{ p.NombrePrioridad }}</option> }
+          </select>
+        </div>
+        <div class="col-sm-6 col-lg-2"><label for="filtro-desde" class="form-label">Desde</label><input id="filtro-desde" name="desde" type="date" class="form-control" [(ngModel)]="filtros.FechaDesde"></div>
+        <div class="col-sm-6 col-lg-2"><label for="filtro-hasta" class="form-label">Hasta</label><input id="filtro-hasta" name="hasta" type="date" class="form-control" [(ngModel)]="filtros.FechaHasta"></div>
+        <div class="col-lg-2"><button class="btn btn-outline-primary w-100" type="submit" [disabled]="cargando()">Filtrar</button></div>
+      </form>
+      @if (errorCatalogo()) {
+        <p class="text-secondary small">{{ errorCatalogo() }}
+          @if (permiso('ListadoPrioridad')) { <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cargarPrioridades()">Reintentar</button> }
+        </p>
+      }
+      @if (cargando()) { <p role="status">Cargando incidencias…</p> }
+      @else if (errorListado()) { <p class="text-danger" role="alert">{{ errorListado() }}</p> }
+      @else if (incidencias().length === 0) { <p class="text-secondary mb-0">No hay incidencias para mostrar.</p> }
+      @else {
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead><tr><th>Incidencia</th><th>Estado</th><th>Prioridad</th><th>Caso</th><th>Asignados</th><th></th></tr></thead>
+            <tbody>
+              @for (item of incidencias(); track item.CodigoIncidencia) {
+                <tr [class.editable-row]="permiso('EditarIncidencia')" (click)="editarIncidencia(item)">
+                  <td>
+                    @if (permiso('EditarIncidencia')) {
+                      <button type="button" class="incidence-edit-trigger" [attr.aria-label]="'Editar ' + item.CodigoExterno + ': ' + item.Titulo"
+                        (click)="$event.stopPropagation(); editarIncidencia(item)">
+                        <strong>{{ item.CodigoExterno }}</strong><span>{{ item.Titulo }}</span>
+                      </button>
+                    } @else { <strong>{{ item.CodigoExterno }}</strong><div>{{ item.Titulo }}</div> }
+                  </td>
+                  <td><app-estado-incidencia [codigo]="item.Estado" [nombre]="item.NombreEstado" /></td>
+                  <td>{{ item.Prioridad?.NombrePrioridad ?? '—' }}</td>
+                  <td>{{ item.CasoPrueba?.CodigoExterno ?? '—' }} {{ item.CasoPrueba?.Titulo }}</td>
+                  <td>
+                    @for (asignacion of item.UsuariosAsignados; track $index) {
+                      <span class="assigned-name">{{ asignacion.Usuario?.NombreUsuario ?? 'Usuario no disponible' }}</span>
+                    } @empty { <span class="text-secondary">Sin asignar</span> }
+                  </td>
+                  <td>@if (permiso('VerIncidencia')) { <button type="button" class="btn btn-sm btn-outline-primary" (click)="$event.stopPropagation(); abrirDetalle(item.CodigoIncidencia)">Ver detalle</button> }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  } @else if (!origen()) {
+    <section class="panel list-panel text-secondary">No tienes permisos para consultar listados de incidencias.</section>
+  }
+
+  @if (detalle(); as item) {
+    @if (!editando) {
+    <div class="inc-modal-backdrop" (click)="!guardando() && cerrarDetalle()">
+    <section appEnfoqueModal class="inc-modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="inc-detail-title"
+      (click)="$event.stopPropagation()" (keydown.escape)="!guardando() && cerrarDetalle()">
+      <header class="detail-header">
+        <div class="detail-heading-content">
+          <div class="detail-heading">
+            <h2 id="inc-detail-title">{{ item.CodigoExterno + ' ' + item.Titulo }}</h2>
+            <app-estado-incidencia [codigo]="item.Estado" [nombre]="item.NombreEstado" />
+          </div>
+          <div class="detail-context" aria-label="Origen de la incidencia">
+            <dl class="context-list">
+              <div><dt>Caso:</dt><dd>{{ item.CasoPrueba?.CodigoExterno ?? '—' }} {{ item.CasoPrueba?.Titulo }}</dd></div>
+              <div><dt>Ejecución:</dt><dd>{{ item.Ejecucion?.CodigoExterno ?? '—' }} {{ item.Ejecucion?.NombreEjecucionPrueba }}</dd></div>
+            </dl>
+            <button type="button" class="history-toggle" [attr.aria-expanded]="historialVisible()"
+              [attr.aria-controls]="historialVisible() ? 'historial-caso' : null" (click)="verHistorial()">
+              {{ historialVisible() ? 'Ocultar historial' : 'Ver historial del caso' }}
+            </button>
+          </div>
+        </div>
+        <div class="detail-header-actions">
+          <button type="button" class="close-modal" aria-label="Cerrar detalle" autofocus [disabled]="guardando()" (click)="cerrarDetalle()">×</button>
+        </div>
+      </header>
+      <div class="modal-content-inc detail-content">
+        <div class="detail-overview">
+          <div><span>Prioridad</span><strong>{{ item.Prioridad?.NombrePrioridad ?? '—' }}</strong></div>
+          <div><span>Resultado de la prueba</span><strong>{{ item.Detalle?.Resultado?.Nombre ?? '—' }}</strong></div>
+          <div><span>Reportado</span><strong>{{ item.FechaCreacion | date:'dd/MM/yyyy HH:mm' }}</strong></div>
+        </div>
+
+        @if (historialVisible()) {
+          <section id="historial-caso" class="detail-card history-card">
+            @if (historial(); as datos) {
+            <div class="section-heading">
+              <span class="section-icon" aria-hidden="true">◷</span>
+              <div><h3>Historial del caso</h3><p>{{ datos.CasoPrueba?.Titulo ?? 'Caso de prueba' }}</p></div>
+            </div>
+            @for (ejecucion of datos.Ejecuciones; track ejecucion.CodigoEjecucionPruebaDetalle) {
+              <article class="evidence">
+                <strong>{{ ejecucion.Ejecucion?.CodigoExterno }} {{ ejecucion.Ejecucion?.NombreEjecucionPrueba }}</strong>
+                <div class="small text-secondary">{{ ejecucion.FechaEjecucion | date:'dd/MM/yyyy HH:mm' }} · {{ ejecucion.Resultado?.Nombre ?? 'Sin resultado' }}</div>
+                @if (ejecucion.ResultadoReal) { <p>{{ ejecucion.ResultadoReal }}</p> }
+                @for (inc of ejecucion.Incidencias; track inc.CodigoIncidencia) {
+                  <div class="history-incidence">{{ inc.CodigoExterno }} · {{ inc.Titulo }} <app-estado-incidencia [codigo]="inc.Estado" [nombre]="inc.NombreEstado" /></div>
+                } @empty { <div class="text-secondary small">Sin incidencias.</div> }
+              </article>
+            } @empty { <p class="empty-detail">Sin ejecuciones registradas.</p> }
+            } @else { <p class="empty-detail" role="status">Cargando historial…</p> }
+          </section>
+        }
+
+          <div class="detail-main">
+            <section class="detail-card">
+              <div class="section-heading">
+                <span class="section-icon" aria-hidden="true">≡</span>
+                <div><h3>Descripción</h3></div>
+              </div>
+              <p class="detail-copy">{{ item.Descripcion || 'Sin descripción.' }}</p>
+              @if (item.Detalle?.ResultadoReal) {
+                <div class="result-block">
+                  <h4>Resultado real</h4>
+                  <p class="detail-copy">{{ item.Detalle?.ResultadoReal }}</p>
+                </div>
+              }
+            </section>
+
+            <section class="detail-card case-context-card" aria-labelledby="inc-case-context-title">
+              <div class="section-heading">
+                <span class="section-icon" aria-hidden="true">☷</span>
+                <div>
+                  <h3 id="inc-case-context-title">Contexto de la prueba</h3>
+                  <p>Las precondiciones y los pasos originales corresponden al caso actual y pueden haber cambiado desde la ejecución.</p>
+                </div>
+              </div>
+              <div class="case-preconditions">
+                <h4>Precondiciones</h4>
+                @if (item.CasoPrueba?.Precondiciones === undefined) {
+                  <p>No disponibles para este caso.</p>
+                } @else {
+                  <p>{{ item.CasoPrueba?.Precondiciones || 'Sin precondiciones.' }}</p>
+                }
+              </div>
+              <h4 class="case-steps-title">Pasos de la prueba</h4>
+              @if (item.CasoPrueba?.PasosOriginales === undefined) {
+                <p class="empty-detail">Los pasos originales no están disponibles.</p>
+              }
+              @if (item.Detalle?.PasosEjecucion === undefined) {
+                <p class="empty-detail">Los registros de ejecución de los pasos no están disponibles.</p>
+              }
+              <div class="case-steps">
+                @for (paso of pasosCaso(); track $index) {
+                  <article class="case-step">
+                    <div class="case-step-heading">
+                      <span class="case-step-number">{{ paso.original?.Orden ?? paso.ejecutado?.Orden }}</span>
+                      <div>
+                        <h5>{{ paso.original?.Accion ?? 'Paso original no disponible' }}</h5>
+                        @if (!paso.original) { <p>Este paso tiene un registro de ejecución, pero ya no figura en el caso actual.</p> }
+                      </div>
+                      @if (paso.ejecutado) {
+                        <span class="case-step-status">{{ paso.ejecutado.Resultado?.Nombre ?? 'Resultado no disponible' }}</span>
+                      } @else if (item.Detalle?.PasosEjecucion !== undefined) {
+                        <span class="case-step-status">Sin registro de ejecución</span>
+                      }
+                    </div>
+                    <dl class="case-step-details">
+                      @if (paso.original) {
+                        <div><dt>Resultado esperado</dt><dd>{{ paso.original.ResultadoEsperado || 'No especificado' }}</dd></div>
+                      }
+                      @if (paso.ejecutado; as registro) {
+                        <div><dt>Acción realizada</dt><dd>{{ registro.AccionRealizada || 'No registrada' }}</dd></div>
+                        <div><dt>Resultado obtenido</dt><dd>{{ registro.ResultadoObtenido || 'No registrado' }}</dd></div>
+                        <div><dt>Comentario</dt><dd>{{ registro.Comentario || 'Sin comentario' }}</dd></div>
+                      }
+                    </dl>
+                  </article>
+                } @empty {
+                  @if (item.CasoPrueba?.PasosOriginales !== undefined && item.Detalle?.PasosEjecucion !== undefined) {
+                    <p class="empty-detail">No hay pasos registrados para este caso.</p>
+                  }
+                }
+              </div>
+            </section>
+
+            <section class="detail-card">
+              <div class="section-heading">
+                <span class="section-icon" aria-hidden="true">▧</span>
+                <div><h3>Comentarios y Evidencias</h3></div>
+              </div>
+              @if (item.Evidencias?.EnlaceDefecto; as enlace) { <a class="evidence-link" [href]="enlace" target="_blank" rel="noopener noreferrer">Abrir enlace del defecto ↗</a> }
+              <div class="evidence-comments">
+              @for (comentario of item.Evidencias?.Comentarios ?? []; track comentario.CodigoComentario) {
+                <article class="comment-bubble evidence-comment">
+                  <div class="evidence-meta"><strong class="comment-author" [style.background-color]="coloresAutores().get(comentario.NombreUsuario || 'Usuario')">{{ comentario.NombreUsuario || 'Usuario' }}</strong><span>{{ comentario.FechaCreacion | date:'dd/MM/yyyy HH:mm' }}</span></div>
+                  <p>{{ comentario.Texto }}</p>
+                  <div class="gallery">
+                    @for (imagen of comentario.Imagenes; track imagen.CodigoComentarioImagen) {
+                      @if (urls().get(imagen.CodigoComentarioImagen); as url) {
+                        <div class="evidence-thumbnail"><app-visor-imagen [url]="url" [nombre]="imagen.NombreOriginal ?? 'Evidencia'" /></div>
+                      } @else if (imagenesFallidas().has(imagen.CodigoComentarioImagen)) {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="reintentarImagen(comentario.CodigoComentario, imagen.CodigoComentarioImagen)">Reintentar imagen</button>
+                      } @else { <span class="text-secondary small">Cargando imagen…</span> }
+                    }
+                  </div>
+                </article>
+              } @empty { <p class="empty-detail">Sin comentarios de evidencia.</p> }
+              </div>
+            </section>
+          </div>
+
+      <section class="detail-card management-section">
+        <div class="section-heading">
+          <span class="section-icon" aria-hidden="true">✓</span>
+          <div><h3>Seguimiento</h3></div>
+        </div>
+        <div class="management-grid">
+        @if (permiso('CambiarEstadoIncidencia')) {
+          <div class="management-block">
+            <h4>Estado</h4>
+            <div>
+              <select id="nuevo-estado" class="form-select" [ngModel]="estadoNuevo" (ngModelChange)="cambiarEstado($event)" [disabled]="guardando()">
+                @for (estado of estados; track estado.codigo) { <option [ngValue]="estado.codigo">{{ estado.nombre }}</option> }
+              </select>
+            </div>
+          </div>
+        }
+        <div class="management-block">
+        <h4>Desarrolladores asignados</h4>
+        <details class="assignment-select">
+          <summary>Seleccionar desarrolladores <span>{{ item.UsuariosAsignados.length }} asignados</span></summary>
+          <div class="assignment-options">
+            @if (cargandoDesarrolladores()) { <p class="text-secondary small" role="status">Cargando desarrolladores…</p> }
+            @if (errorDesarrolladores()) {
+              <p class="text-danger small">{{ errorDesarrolladores() }}</p>
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cargarDesarrolladores()">Reintentar</button>
+            }
+            @for (dev of usuariosParaAsignacion(); track dev.CodigoUsuario) {
+              <label class="form-check">
+                <input class="form-check-input" type="checkbox" [checked]="estaAsignado(dev.CodigoUsuario)"
+                  [disabled]="guardando() || !permiso(estaAsignado(dev.CodigoUsuario) ? 'RetirarAsignacionIncidencia' : 'AsignarIncidencia')"
+                  (change)="cambiarAsignacion(dev, $event)">
+                <span class="form-check-label">{{ dev.NombreUsuario }} @if (dev.NombreCompleto) { · {{ dev.NombreCompleto }} {{ dev.ApellidoCompleto }} }</span>
+              </label>
+            } @empty {
+              @if (!cargandoDesarrolladores() && !errorDesarrolladores()) { <p class="text-secondary small mb-0">No hay desarrolladores disponibles.</p> }
+            }
+            @for (asignacion of item.UsuariosAsignados; track $index) {
+              @if (!asignacion.Usuario) { <p class="text-secondary small mb-0">Usuario asignado no disponible.</p> }
+            }
+          </div>
+        </details>
+        @if (!permiso('AsignarIncidencia') && !permiso('RetirarAsignacionIncidencia')) {
+          <p class="text-secondary small mt-2 mb-0">Consulta de asignaciones en solo lectura.</p>
+        }
+        </div>
+        </div>
+        @if (guardando()) { <p class="text-secondary small mt-2 mb-0" role="status">Guardando cambios…</p> }
+      </section>
+      </div>
+    </section>
+    </div>
+    }
+  }
+</main>
