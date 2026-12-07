@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { CasoPruebaListado, CasosPruebaServicio } from '../../Servicios/Api/CasosPruebaServicio';
 import {
@@ -39,6 +40,10 @@ describe('EjecucionesPruebaComponent', () => {
     ],
   };
   let componente: EjecucionesPruebaComponent;
+  let fixture: ComponentFixture<EjecucionesPruebaComponent>;
+  let queryParams: Record<string, string>;
+  let obtenerEjecucion: ReturnType<typeof vi.fn>;
+  let navegar: ReturnType<typeof vi.fn>;
   let crear: ReturnType<typeof vi.fn>;
   let editar: ReturnType<typeof vi.fn>;
   let crearResultado: ReturnType<typeof vi.fn>;
@@ -55,6 +60,9 @@ describe('EjecucionesPruebaComponent', () => {
   let obtenerImagen: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    queryParams = {};
+    obtenerEjecucion = vi.fn(() => of(respuesta(ejecucion)));
+    navegar = vi.fn(() => Promise.resolve(true));
     crear = vi.fn(() => of(respuesta(ejecucion)));
     editar = vi.fn(() => of(respuesta(ejecucion)));
     crearResultado = vi.fn(() =>
@@ -99,7 +107,7 @@ describe('EjecucionesPruebaComponent', () => {
             SubirImagenComentario: subirImagen,
             ObtenerImagenComentario: obtenerImagen,
             AgregarDetallesMultiples: agregarMultiples,
-            Obtener: () => of(respuesta(ejecucion)),
+            Obtener: obtenerEjecucion,
           },
         },
         {
@@ -130,11 +138,41 @@ describe('EjecucionesPruebaComponent', () => {
         },
         { provide: EmpresaSeleccionadaServicio, useValue: { codigoEmpresa: signal(1) } },
         { provide: LoginServicio, useValue: { ObtenerUsuario: () => ({ CodigoUsuario: 1, NombreUsuario: 'qa' }) } },
+        { provide: ActivatedRoute, useValue: { get snapshot() { return { queryParamMap: convertToParamMap(queryParams) }; } } },
+        { provide: Router, useValue: { navigate: navegar } },
       ],
     });
-    const fixture = TestBed.createComponent(EjecucionesPruebaComponent);
+    fixture = TestBed.createComponent(EjecucionesPruebaComponent);
     componente = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('regresa a la ejecución y al caso de origen desde los parámetros de navegación', () => {
+    fixture.destroy();
+    queryParams = { empresa: '1', ejecucion: '1', detalle: '23' };
+    const detalle: DetalleEjecucionRespuesta = {
+      CodigoEjecucionPruebaDetalle: 23,
+      CodigoEjecucionPrueba: 1,
+      CodigoCasoPrueba: 2,
+      CodigoUsuario: 1,
+      CodigoResultadoEjecucion: 2,
+      CasoPrueba: { CodigoCarpeta: 1, CodigoExterno: 'CP-2', Titulo: 'Caso' },
+      Resultado: { Nombre: 'Fallido' },
+    };
+    obtenerEjecucion.mockReturnValue(of(respuesta({ ...ejecucion, Detalles: [detalle] })));
+    fixture = TestBed.createComponent(EjecucionesPruebaComponent);
+    componente = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(componente.ejecucionSeleccionada()?.CodigoEjecucionPrueba).toBe(1);
+    expect(obtenerEjecucion).toHaveBeenCalledWith(1, 1);
+    expect(componente.detalles().map((item) => item.CodigoEjecucionPruebaDetalle)).toEqual([23]);
+    expect(componente.gruposDetalles().map((grupo) => grupo.codigo)).toEqual([1]);
+    expect(componente.carpetasCerradasEjecucion().has(1)).toBe(false);
+    expect(fixture.nativeElement.querySelector('#execution-detail-23')).not.toBeNull();
+    expect(navegar).toHaveBeenCalledWith([], expect.objectContaining({
+      queryParams: {}, replaceUrl: true,
+    }));
   });
 
   it('presenta las acciones principales de ejecuciones con los nuevos botones', () => {
@@ -818,7 +856,9 @@ describe('EjecucionesPruebaComponent', () => {
 
   it('solo ofrece crear incidencias con permiso y resultado fallido guardado', () => {
     const usuario = vi.spyOn(TestBed.inject(LoginServicio), 'ObtenerUsuario')
-      .mockReturnValue({ NombreUsuario: 'qa', SuperAdmin: 1 });
+      .mockReturnValue({ NombreUsuario: 'qa', Permisos: [{
+        NombreRecurso: 'EjecucionPrueba', Permisos: [{ NombrePermiso: 'CrearIncidencia' }],
+      }] });
     const detalle: DetalleEjecucionRespuesta = {
       CodigoEjecucionPruebaDetalle: 3, CodigoEjecucionPrueba: 1, CodigoCasoPrueba: 2,
       CodigoUsuario: 1, Resultado: { Nombre: 'Fallido' },
@@ -828,6 +868,14 @@ describe('EjecucionesPruebaComponent', () => {
     expect(componente.puedeCrearIncidencia(detalle)).toBe(false);
     componente.estadosDetalleGuardando.set(new Set());
     expect(componente.puedeCrearIncidencia({ ...detalle, Resultado: { Nombre: 'Aprobado' } })).toBe(false);
+    usuario.mockReturnValue({ NombreUsuario: 'qa', Permisos: [{
+      NombreRecurso: 'Incidencia', Permisos: [{ NombrePermiso: 'CrearIncidencia' }],
+    }] });
+    expect(componente.puedeCrearIncidencia(detalle)).toBe(true);
+    usuario.mockReturnValue({ NombreUsuario: 'qa', Permisos: [{
+      NombreRecurso: 'CasosDePrueba', Permisos: [{ NombrePermiso: 'CrearIncidencia' }],
+    }] });
+    expect(componente.puedeCrearIncidencia(detalle)).toBe(false);
     usuario.mockReturnValue({ NombreUsuario: 'qa' });
     expect(componente.puedeCrearIncidencia(detalle)).toBe(false);
     usuario.mockRestore();

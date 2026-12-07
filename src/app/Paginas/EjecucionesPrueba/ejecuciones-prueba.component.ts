@@ -1,7 +1,7 @@
-import { Component, computed, effect, OnDestroy, signal } from '@angular/core';
+import { Component, computed, effect, OnDestroy, signal, untracked } from '@angular/core';
 import { DatePipe, NgClass, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, finalize, Observable, Subscription } from 'rxjs';
 import {
   CasoPruebaListado,
@@ -287,6 +287,8 @@ export class EjecucionesPruebaComponent implements OnDestroy {
   formularioResultado: FormularioResultado = { Nombre: '', Estatus: 1 };
   private solicitudDatos = 0;
   private ultimaEmpresaCargada: number | null = null;
+  private ejecucionAlRegresar: number | null = null;
+  private detalleAlRegresar: number | null = null;
 
   constructor(
     private readonly ejecucionesServicio: EjecucionesPruebaServicio,
@@ -294,41 +296,45 @@ export class EjecucionesPruebaComponent implements OnDestroy {
     private readonly alertaServicio: AlertaServicio,
     private readonly empresaSeleccionadaServicio: EmpresaSeleccionadaServicio,
     private readonly loginServicio: LoginServicio,
+    private readonly ruta: ActivatedRoute,
+    private readonly router: Router,
   ) {
     effect(() => {
       const codigoEmpresa = this.empresaSeleccionadaServicio.codigoEmpresa();
-      if (codigoEmpresa !== this.ultimaEmpresaCargada) {
-        this.limpiarIncidencias();
-        if (this.imagenesPendientes().length) {
-          this.alertaServicio.MostrarAlerta('Las imágenes pendientes se descartaron al cambiar de empresa.');
+      untracked(() => {
+        if (codigoEmpresa !== this.ultimaEmpresaCargada) {
+          this.limpiarIncidencias();
+          if (this.imagenesPendientes().length) {
+            this.alertaServicio.MostrarAlerta('Las imágenes pendientes se descartaron al cambiar de empresa.');
+          }
+          this.limpiarImagenes();
+          this.mostrarFormularioDetalle.set(false);
+          this.limpiarTemporizador();
+          this.ultimaEmpresaCargada = codigoEmpresa;
+          this.ejecuciones.set([]);
+          this.casos.set([]);
+          this.carpetas.set([]);
+          this.resultados.set([]);
+          this.ejecucionSeleccionada.set(null);
+          this.mostrarCatalogoResultados.set(false);
+          this.mostrarFormularioResultado.set(false);
+          this.mostrarSeleccionCasos.set(false);
+          this.casosSeleccionados.set(new Set());
+          this.resumenAgregados.set(null);
         }
-        this.limpiarImagenes();
-        this.mostrarFormularioDetalle.set(false);
-        this.limpiarTemporizador();
-        this.ultimaEmpresaCargada = codigoEmpresa;
-        this.ejecuciones.set([]);
-        this.casos.set([]);
-        this.carpetas.set([]);
-        this.resultados.set([]);
-        this.ejecucionSeleccionada.set(null);
-        this.mostrarCatalogoResultados.set(false);
-        this.mostrarFormularioResultado.set(false);
-        this.mostrarSeleccionCasos.set(false);
-        this.casosSeleccionados.set(new Set());
-        this.resumenAgregados.set(null);
-      }
-      if (codigoEmpresa === null) {
-        this.solicitudDatos += 1;
-        this.ejecuciones.set([]);
-        this.casos.set([]);
-        this.carpetas.set([]);
-        this.resultados.set([]);
-        this.ejecucionSeleccionada.set(null);
-        this.cargando.set(false);
-        return;
-      }
+        if (codigoEmpresa === null) {
+          this.solicitudDatos += 1;
+          this.ejecuciones.set([]);
+          this.casos.set([]);
+          this.carpetas.set([]);
+          this.resultados.set([]);
+          this.ejecucionSeleccionada.set(null);
+          this.cargando.set(false);
+          return;
+        }
 
-      this.cargarDatos(codigoEmpresa);
+        this.cargarDatos(codigoEmpresa);
+      });
     });
   }
 
@@ -368,6 +374,8 @@ export class EjecucionesPruebaComponent implements OnDestroy {
             );
             this.ejecucionSeleccionada.set(actualizada ?? null);
             if (!actualizada) this.limpiarIncidencias();
+          } else {
+            this.restaurarEjecucionDesdeRuta(respuesta.ejecuciones.data, codigoEmpresa);
           }
         },
         error: (error: unknown) => {
@@ -384,6 +392,10 @@ export class EjecucionesPruebaComponent implements OnDestroy {
     if (codigoEmpresa === null || codigo === undefined) {
       this.alertaServicio.MostrarAlerta('No se puede consultar la ejecución seleccionada.');
       return;
+    }
+    if (this.ejecucionAlRegresar !== null && this.ejecucionAlRegresar !== codigo) {
+      this.ejecucionAlRegresar = null;
+      this.detalleAlRegresar = null;
     }
 
     this.limpiarIncidencias();
@@ -407,10 +419,64 @@ export class EjecucionesPruebaComponent implements OnDestroy {
             this.carpetasCerradasEjecucion.set(
               new Set(this.gruposDetalles().map((grupo) => grupo.codigo)),
             );
+            if (this.ejecucionAlRegresar === codigo && this.detalleAlRegresar !== null) {
+              const codigoDetalle = this.detalleAlRegresar;
+              if (this.abrirCarpetasDelDetalle(codigoDetalle)) this.desplazarAlDetalle(codigoDetalle);
+              this.ejecucionAlRegresar = null;
+              this.detalleAlRegresar = null;
+            }
           }
         },
         error: (error: unknown) => this.alertaServicio.MostrarError(error),
       });
+  }
+
+  private restaurarEjecucionDesdeRuta(ejecuciones: EjecucionPruebaRespuesta[], codigoEmpresa: number): void {
+    const params = this.ruta.snapshot.queryParamMap;
+    const empresa = Number(params.get('empresa'));
+    const codigoEjecucion = Number(params.get('ejecucion'));
+    const codigoDetalle = Number(params.get('detalle'));
+    if (empresa !== codigoEmpresa ||
+      !Number.isInteger(codigoEjecucion) || codigoEjecucion <= 0 ||
+      !Number.isInteger(codigoDetalle) || codigoDetalle <= 0) return;
+
+    const ejecucion = ejecuciones.find((item) => item.CodigoEjecucionPrueba === codigoEjecucion);
+    if (!ejecucion) {
+      this.alertaServicio.MostrarAlerta('No se encontró la ejecución a la que volver.');
+      return;
+    }
+
+    this.ejecucionAlRegresar = codigoEjecucion;
+    this.detalleAlRegresar = codigoDetalle;
+    this.seleccionarEjecucion(ejecucion);
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: {}, replaceUrl: true });
+  }
+
+  private abrirCarpetasDelDetalle(codigoDetalle: number): boolean {
+    const detalle = this.detalles().find((item) => item.CodigoEjecucionPruebaDetalle === codigoDetalle);
+    if (!detalle) return false;
+
+    const grupos = this.gruposDetalles();
+    const porCodigo = new Map(grupos.map((grupo) => [grupo.codigo, grupo]));
+    const abiertas = new Set<number>();
+    let carpeta = detalle.CasoPrueba?.CodigoCarpeta ?? detalle.CasoPrueba?.Carpeta?.CodigoCarpeta ?? null;
+    const visitadas = new Set<number>();
+    while (carpeta !== null && !visitadas.has(carpeta)) {
+      abiertas.add(carpeta);
+      visitadas.add(carpeta);
+      carpeta = porCodigo.get(carpeta)?.padre ?? null;
+    }
+    this.carpetasCerradasEjecucion.update((cerradas) =>
+      new Set([...cerradas].filter((codigo) => !abiertas.has(codigo))),
+    );
+    return true;
+  }
+
+  private desplazarAlDetalle(codigoDetalle: number): void {
+    setTimeout(() => {
+      document.getElementById(`execution-detail-${codigoDetalle}`)
+        ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    });
   }
 
   puedeConsultarIncidencias(): boolean {
@@ -1473,7 +1539,9 @@ export class EjecucionesPruebaComponent implements OnDestroy {
   }
 
   puedeCrearIncidencia(detalle: DetalleEjecucionRespuesta): boolean {
-    return tienePermiso(this.loginServicio.ObtenerUsuario(), 'Incidencia', 'CrearIncidencia') &&
+    const usuario = this.loginServicio.ObtenerUsuario();
+    return (tienePermiso(usuario, 'EjecucionPrueba', 'CrearIncidencia') ||
+      tienePermiso(usuario, 'Incidencia', 'CrearIncidencia')) &&
       detalle.CodigoEjecucionPruebaDetalle !== undefined &&
       !this.estadoDetalleGuardando(detalle) &&
       this.claseResultado(detalle.Resultado?.Nombre ?? this.nombreResultado(detalle.CodigoResultadoEjecucion ?? undefined)) === 'status-failed';

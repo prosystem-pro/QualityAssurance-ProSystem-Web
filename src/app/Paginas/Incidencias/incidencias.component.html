@@ -38,9 +38,11 @@
             <label for="inc-descripcion" class="form-label">Descripción</label>
             <textarea id="inc-descripcion" class="form-control" name="descripcion" [(ngModel)]="descripcion" rows="3"></textarea>
           </div>
-          @if (!editando) {
+          @if (!editando && puedeConsultarDesarrolladores()) {
             <div class="col-12">
-              <p class="form-label mb-1">Asignar desarrolladores <span class="text-secondary">(opcional)</span></p>
+              <label for="inc-desarrolladores" class="form-label">
+                Asignar desarrolladores <span class="text-secondary">(opcional)</span>
+              </label>
               @if (cargandoDesarrolladores()) {
                 <p class="text-secondary small" role="status">Cargando desarrolladores…</p>
               } @else if (errorDesarrolladores()) {
@@ -49,22 +51,31 @@
               } @else if (desarrolladores().length === 0) {
                 <p class="text-secondary small">No hay desarrolladores disponibles.</p>
               } @else {
-                <div class="developer-list">
+                <details id="inc-desarrolladores" class="assignment-select">
+                  <summary>Seleccionar desarrolladores <span>{{ seleccionados.length }} seleccionados</span></summary>
+                  <div class="assignment-options">
                   @for (dev of desarrolladores(); track dev.CodigoUsuario) {
                     <label class="form-check">
-                      <input class="form-check-input" type="checkbox" [checked]="seleccionados.includes(dev.CodigoUsuario)"
-                        (change)="alternarUsuario(dev.CodigoUsuario, $event)">
-                      <span class="form-check-label">{{ dev.NombreUsuario }} @if (dev.NombreCompleto) { · {{ dev.NombreCompleto }} {{ dev.ApellidoCompleto }} }</span>
+                      <input
+                        class="form-check-input"
+                        type="checkbox"
+                        [checked]="seleccionados.includes(dev.CodigoUsuario)"
+                        (change)="alternarUsuario(dev.CodigoUsuario, $event)"
+                      >
+                      <span class="form-check-label">
+                        {{ dev.NombreUsuario }} @if (dev.NombreCompleto) { · {{ dev.NombreCompleto }} {{ dev.ApellidoCompleto }} }
+                      </span>
                     </label>
                   }
-                </div>
+                  </div>
+                </details>
               }
             </div>
           }
         </div>
         @if (errorCatalogo()) {
           <p class="text-danger small mt-2">{{ errorCatalogo() }}
-            @if (permiso('ListadoPrioridad')) { <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cargarPrioridades()">Reintentar</button> }
+            @if (puedeConsultarPrioridades()) { <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cargarPrioridades()">Reintentar</button> }
           </p>
         }
         <div class="d-flex gap-2 mt-3">

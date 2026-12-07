@@ -149,7 +149,7 @@
                   {{ usuarioEnEdicion() === null ? 'Nuevo usuario' : 'Editar usuario' }}
                 </h2>
                 <p class="modal-description mb-0">
-                  Completa los datos de acceso y define su rol y empresas.
+                  Completa los datos de acceso y define su rol y, si aplica, sus empresas.
                 </p>
               </div>
               <button
@@ -256,30 +256,33 @@
                   />
                 </label>
                 <fieldset class="form-field full-width border-0 p-0 m-0" aria-describedby="empresas-usuario-ayuda">
-                  <legend class="form-label">Empresas asignadas <span class="admin-required-mark" aria-hidden="true">*</span><span class="visually-hidden"> (obligatorio)</span></legend>
-                  <small id="empresas-usuario-ayuda">Selecciona al menos una empresa.</small>
-                  <div class="module-selection-list">
-                    @for (empresa of empresas(); track empresa.CodigoEmpresa) {
-                      @if (empresa.CodigoEmpresa !== undefined) {
-                        <label
-                          class="module-selection-option"
-                          [class.selected]="
-                            formularioUsuario.CodigosEmpresa.includes(empresa.CodigoEmpresa)
-                          "
-                        >
-                          <input
-                            class="form-check-input"
-                            type="checkbox"
-                            [checked]="
+                  <legend class="form-label">Empresas asignadas <span class="text-secondary">(opcional)</span></legend>
+                  @if (empresas().length === 0) {
+                    <p class="small text-secondary mb-0">Aún no hay empresas registradas.</p>
+                  } @else {
+                    <div class="module-selection-list">
+                      @for (empresa of empresas(); track empresa.CodigoEmpresa) {
+                        @if (empresa.CodigoEmpresa !== undefined) {
+                          <label
+                            class="module-selection-option"
+                            [class.selected]="
                               formularioUsuario.CodigosEmpresa.includes(empresa.CodigoEmpresa)
                             "
-                            (change)="alternarEmpresaUsuario(empresa.CodigoEmpresa, $event)"
-                          />
-                          <span>{{ empresa.NombreEmpresa }}</span>
-                        </label>
+                          >
+                            <input
+                              class="form-check-input"
+                              type="checkbox"
+                              [checked]="
+                                formularioUsuario.CodigosEmpresa.includes(empresa.CodigoEmpresa)
+                              "
+                              (change)="alternarEmpresaUsuario(empresa.CodigoEmpresa, $event)"
+                            />
+                            <span>{{ empresa.NombreEmpresa }}</span>
+                          </label>
+                        }
                       }
-                    }
-                  </div>
+                    </div>
+                  }
                 </fieldset>
               </div>
               <footer class="modal-footer-actions">

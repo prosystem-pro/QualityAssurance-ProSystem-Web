@@ -1,4 +1,6 @@
 .login-page {
+  min-height: 100vh;
+  min-height: 100svh;
   background:
     radial-gradient(ellipse at 12% 18%, rgb(25 135 84 / 10%), transparent 32%),
     radial-gradient(ellipse at 90% 85%, rgb(13 110 253 / 8%), transparent 30%),
@@ -6,11 +8,11 @@
 }
 
 .login-card {
-  max-width: 1040px;
+  max-width: 960px;
 }
 
 .login-brand-panel {
-  min-height: 580px;
+  min-height: 540px;
   background:
     radial-gradient(circle at 100% 5%, rgb(74 162 178 / 35%), transparent 28%),
     linear-gradient(145deg, #10243e, #153653 68%, #1c5260);
@@ -24,8 +26,8 @@
 }
 
 .login-brand-mark {
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   border: 1px solid rgb(255 255 255 / 28%);
   background: rgb(255 255 255 / 10%);
   color: #a9e3ce;
@@ -37,13 +39,6 @@
 
 .login-brand-copy {
   max-width: 390px;
-}
-
-.login-status-dot {
-  width: 9px;
-  height: 9px;
-  background: #68d6a4;
-  box-shadow: 0 0 12px rgb(104 214 164 / 70%);
 }
 
 .login-brand-decoration {
@@ -77,6 +72,77 @@
   }
 
   .login-brand-copy {
-    max-width: 600px;
+    max-width: 520px;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .login-page {
+    align-items: flex-start !important;
+    padding: 1rem !important;
+  }
+
+  .login-card {
+    max-width: 480px;
+    margin: auto;
+    border-radius: 1rem !important;
+  }
+
+  .login-brand-panel {
+    min-height: 0;
+    padding: 1rem 1.25rem !important;
+  }
+
+  .login-brand-mark {
+    width: 36px;
+    height: 36px;
+    font-size: 1.2rem !important;
+  }
+
+  .login-brand-name {
+    font-size: 1rem;
+  }
+
+  .login-brand-copy,
+  .login-brand-decoration {
+    display: none !important;
+  }
+
+  .login-form-panel {
+    padding: 1.5rem 1.25rem !important;
+  }
+
+  .login-form-header {
+    margin-bottom: 1.5rem !important;
+  }
+
+  .login-form-header h1 {
+    font-size: 1.8rem;
+  }
+
+  .login-form-panel .mb-4 {
+    margin-bottom: 1rem !important;
+  }
+
+  .login-form-panel .form-control-lg,
+  .login-form-panel .input-group-lg > .form-control,
+  .login-form-panel .input-group-lg > .btn {
+    min-height: 2.9rem;
+    font-size: 1rem;
+  }
+
+  .login-footer {
+    margin-top: 1.25rem !important;
+    padding-top: 0.75rem !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .login-page {
+    padding: 0.5rem !important;
+  }
+
+  .login-form-panel {
+    padding: 1.25rem 1rem !important;
   }
 }

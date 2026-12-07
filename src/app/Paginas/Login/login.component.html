@@ -8,21 +8,14 @@
           aria-label="QualityAssurance, inicio"
         >
           <span class="login-brand-mark rounded-3 d-inline-flex align-items-center justify-content-center fw-bold fs-4" aria-hidden="true">Q</span>
-          <span class="fs-5 fw-semibold">Quality<span class="login-brand-light fw-normal">Assurance</span></span>
+          <span class="login-brand-name fw-semibold">Quality<span class="login-brand-light fw-normal">Assurance</span></span>
         </a>
 
         <div class="login-brand-copy position-relative py-4">
           <span class="badge rounded-pill border border-light border-opacity-25 text-white px-3 py-2 mb-3">
             CONTROL DE CALIDAD
           </span>
-          <h2 class="display-6 fw-bold lh-sm mb-3">La calidad se construye en cada detalle.</h2>
-          <p class="text-white-50 fs-6 mb-4">
-            Administra tus procesos y mantén todo bajo control desde un solo lugar.
-          </p>
-          <div class="d-flex align-items-center gap-2 small text-white-50">
-            <span class="login-status-dot rounded-circle"></span>
-            Plataforma de gestión empresarial
-          </div>
+          <h2 class="display-6 fw-bold lh-sm mb-0">Calidad en cada detalle.</h2>
         </div>
 
         <div class="login-brand-decoration d-none d-lg-flex align-items-center justify-content-center rounded-circle position-absolute" aria-hidden="true">
@@ -30,12 +23,11 @@
         </div>
       </aside>
 
-      <div class="col-lg-7 bg-white p-4 p-md-5 d-flex flex-column justify-content-center">
+      <div class="login-form-panel col-lg-7 bg-white p-4 p-md-5 d-flex flex-column justify-content-center">
         <div class="login-form-content mx-auto w-100">
-          <header class="mb-4 mb-md-5">
+          <header class="login-form-header mb-4 mb-md-5">
             <p class="text-uppercase text-success fw-bold small letter-spaced mb-2">Bienvenido de nuevo</p>
             <h1 class="display-6 fw-bold text-dark mb-2">Iniciar sesión</h1>
-            <p class="text-secondary mb-0">Ingresa tus credenciales para continuar.</p>
           </header>
 
           <form #loginForm="ngForm" (ngSubmit)="iniciarSesion(loginForm)" novalidate>
@@ -99,14 +91,10 @@
             </button>
           </form>
 
-          <p class="text-secondary text-center small mt-4 mb-0">
-            <span class="fw-semibold text-dark">Acceso seguro</span>
-            <span class="mx-2" aria-hidden="true">·</span>
-            Solo para usuarios autorizados
-          </p>
+          <p class="text-secondary text-center small mt-4 mb-0">Acceso seguro</p>
         </div>
 
-        <footer class="text-secondary text-center small mt-4 pt-3">
+        <footer class="login-footer text-secondary text-center small mt-4 pt-3">
           © 2026 QualityAssurance. Todos los derechos reservados.
         </footer>
       </div>

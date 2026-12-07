@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { EjecucionesPruebaServicio } from '../../Servicios/Api/EjecucionesPruebaServicio';
 import { HistorialIncidencia, IncidenciaRespuesta, IncidenciasServicio } from '../../Servicios/Api/IncidenciasServicio';
@@ -43,7 +43,7 @@ describe('IncidenciasComponent', () => {
     TestBed.configureTestingModule({
       imports: [IncidenciasComponent],
       providers: [
-        provideRouter([]),
+        provideRouter([{ path: 'ejecuciones-de-prueba', component: IncidenciasComponent }]),
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(params) } } },
         { provide: EmpresaSeleccionadaServicio, useValue: { codigoEmpresa: empresa } },
         { provide: LoginServicio, useValue: { ObtenerUsuario: () => usuario } },
@@ -88,6 +88,7 @@ describe('IncidenciasComponent', () => {
   it('crea desde un resultado fallido guardado y envía los desarrolladores elegidos', () => {
     const fixture = iniciar({ empresa: '7', ejecucion: '3', detalle: '10' });
     const componente = fixture.componentInstance;
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     expect(componente.origen()?.detalle).toBe(10);
     expect(fixture.nativeElement.querySelector('[role="dialog"] #inc-form-title')?.textContent).toContain('Crear incidencia');
     componente.titulo = ' Error de acceso ';
@@ -98,7 +99,56 @@ describe('IncidenciasComponent', () => {
       CodigoEjecucionPruebaDetalle: 10, CodigoPrioridad: 2, Titulo: 'Error de acceso',
       Descripcion: '', CodigoUsuarios: [5],
     }, 7);
+    expect(navegar).toHaveBeenCalledWith(['/ejecuciones-de-prueba'], {
+      queryParams: { empresa: 7, ejecucion: 3, detalle: 10 },
+      replaceUrl: true,
+    });
     expect(componente.origen()).toBeNull();
+  });
+
+  it('permite crear desde EjecucionPrueba y asignar desarrolladores sin cargar listados', () => {
+    usuario = { NombreUsuario: 'qa', Permisos: [{
+      NombreRecurso: 'EjecucionPrueba', Permisos: [{ NombrePermiso: 'CrearIncidencia' }],
+    }] };
+    const fixture = iniciar({ empresa: '7', ejecucion: '3', detalle: '10' });
+    const componente = fixture.componentInstance;
+
+    expect(componente.origen()?.detalle).toBe(10);
+    expect(prioridades).toHaveBeenCalledOnce();
+    expect(desarrolladores).toHaveBeenCalledWith(7);
+    expect(listado).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('Asignar desarrolladores');
+
+    const selectorDev = fixture.nativeElement.querySelector('#inc-desarrolladores input[type="checkbox"]') as HTMLInputElement;
+    selectorDev.checked = true;
+    selectorDev.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(componente.seleccionados).toEqual([5]);
+    componente.titulo = 'Error desde ejecución';
+    componente.prioridad = 2;
+    componente.guardar();
+    expect(crear).toHaveBeenCalledWith({
+      CodigoEjecucionPruebaDetalle: 10, CodigoPrioridad: 2, Titulo: 'Error desde ejecución',
+      Descripcion: '', CodigoUsuarios: [5],
+    }, 7);
+    fixture.destroy();
+  });
+
+  it('regresa a la ejecución y al caso de origen al cancelar', () => {
+    usuario = { NombreUsuario: 'qa', Permisos: [{
+      NombreRecurso: 'EjecucionPrueba', Permisos: [{ NombrePermiso: 'CrearIncidencia' }],
+    }] };
+    const fixture = iniciar({ empresa: '7', ejecucion: '3', detalle: '10' });
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    fixture.componentInstance.cancelarFormulario();
+
+    expect(navegar).toHaveBeenCalledWith(['/ejecuciones-de-prueba'], {
+      queryParams: { empresa: 7, ejecucion: 3, detalle: 10 },
+      replaceUrl: true,
+    });
+    expect(fixture.componentInstance.origen()).toBeNull();
+    fixture.destroy();
   });
 
   it('no muestra selector de listado y utiliza el listado autorizado', () => {

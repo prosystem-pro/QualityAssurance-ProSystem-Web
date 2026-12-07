@@ -236,11 +236,6 @@ export class AdministracionComponent implements OnInit {
       this.alertaServicio.MostrarAlerta('Selecciona un rol activo para el usuario.');
       return;
     }
-    if (codigosEmpresa.length === 0) {
-      this.alertaServicio.MostrarAlerta('Selecciona al menos una empresa para el usuario.');
-      return;
-    }
-
     if (codigo !== null) {
       const empresasSeleccionadas = new Set(codigosEmpresa);
       const tieneAsociacionSinCodigo = this.asociaciones().some((asociacion) =>

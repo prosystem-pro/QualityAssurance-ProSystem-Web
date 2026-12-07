@@ -276,7 +276,7 @@
                   </section>
                 }
                 <ng-template #tarjetaDetalle let-detalle>
-                  <article class="detail-card">
+                  <article class="detail-card" [id]="'execution-detail-' + detalle.CodigoEjecucionPruebaDetalle">
                     <header class="detail-heading">
                       <div class="detail-case-info">
                         <div class="detail-title-row">

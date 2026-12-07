@@ -56,7 +56,7 @@ export class IncidenciasComponent implements OnDestroy {
   readonly errorListado = signal('');
   readonly errorCatalogo = signal('');
   readonly errorDesarrolladores = signal('');
-  readonly origen = signal<{ detalle: number; titulo: string } | null>(null);
+  readonly origen = signal<{ empresa: number; ejecucion: number; detalle: number; titulo: string } | null>(null);
   readonly estados = [
     { codigo: 1, nombre: 'Abierta' },
     { codigo: 2, nombre: 'En análisis' },
@@ -102,8 +102,18 @@ export class IncidenciasComponent implements OnDestroy {
     return tienePermiso(this.sesion.ObtenerUsuario(), recurso, nombre);
   }
 
+  puedeConsultarPrioridades(): boolean {
+    return this.permiso('ListadoPrioridad') ||
+      (this.origen() !== null && this.permiso('CrearIncidencia', 'EjecucionPrueba'));
+  }
+
+  puedeConsultarDesarrolladores(): boolean {
+    return this.permiso('CrearIncidencia') || this.permiso('AsignarIncidencia') ||
+      this.puedeConsultarDesarrolladoresDesdeEjecucion();
+  }
+
   cargarPrioridades(): void {
-    if (this.empresa === null || !this.permiso('ListadoPrioridad') || this.cargandoCatalogo()) return;
+    if (this.empresa === null || !this.puedeConsultarPrioridades() || this.cargandoCatalogo()) return;
     this.errorCatalogo.set('');
     this.cargandoCatalogo.set(true);
     this.agregar(this.api.ListadoPrioridad(), (respuesta) => {
@@ -118,8 +128,7 @@ export class IncidenciasComponent implements OnDestroy {
   }
 
   cargarDesarrolladores(): void {
-    if (this.empresa === null || this.cargandoDesarrolladores() ||
-      (!this.permiso('CrearIncidencia') && !this.permiso('AsignarIncidencia'))) return;
+    if (this.empresa === null || this.cargandoDesarrolladores() || !this.puedeConsultarDesarrolladores()) return;
     this.errorDesarrolladores.set('');
     this.cargandoDesarrolladores.set(true);
     this.agregar(this.api.Desarrolladores(this.empresa), (usuarios) => {
@@ -231,7 +240,7 @@ export class IncidenciasComponent implements OnDestroy {
       if (this.prioridad !== null && this.prioridad !== detalle.Prioridad?.CodigoPrioridad) cambios.CodigoPrioridad = this.prioridad;
       if (!Object.keys(cambios).length) { this.cerrarDetalle(); return; }
       solicitud = this.api.Editar(detalle.CodigoIncidencia, cambios, empresa);
-    } else if (origen && this.prioridad && this.permiso('CrearIncidencia')) {
+    } else if (origen && this.prioridad && this.puedeCrearIncidencia()) {
       const datos: CrearIncidencia = {
         CodigoEjecucionPruebaDetalle: origen.detalle, CodigoPrioridad: this.prioridad,
         Titulo: titulo, Descripcion: descripcion,
@@ -247,8 +256,12 @@ export class IncidenciasComponent implements OnDestroy {
       const vigente = version === this.versionDetalle;
       if (vigente) this.cerrarDetalle();
       this.origen.set(null);
-      this.limpiarOrigenRuta();
       this.alerta.MostrarToast('Incidencia guardada.');
+      if (!eraEdicion && origen) {
+        this.regresarAOrigen(origen);
+        return;
+      }
+      this.limpiarOrigenRuta();
       this.cargarListado();
       if (!eraEdicion && vigente && this.permiso('VerIncidencia')) this.abrirDetalle(dato.CodigoIncidencia);
     }, () => this.guardando.set(false));
@@ -308,14 +321,18 @@ export class IncidenciasComponent implements OnDestroy {
 
   alternarUsuario(codigo: number, evento: Event): void {
     const marcado = (evento.target as HTMLInputElement).checked;
-    this.seleccionados = marcado ? [...this.seleccionados, codigo] : this.seleccionados.filter((id) => id !== codigo);
+    this.seleccionados = marcado
+      ? [...new Set([...this.seleccionados, codigo])]
+      : this.seleccionados.filter((id) => id !== codigo);
   }
 
   cancelarFormulario(): void {
+    const origen = this.origen();
     if (this.editando) this.cerrarDetalle();
     this.origen.set(null);
     this.seleccionados = [];
-    this.limpiarOrigenRuta();
+    if (origen) this.regresarAOrigen(origen);
+    else this.limpiarOrigenRuta();
   }
 
   reintentarImagen(comentario: number, imagen: number): void {
@@ -347,7 +364,8 @@ export class IncidenciasComponent implements OnDestroy {
     this.cargarListado();
     if (this.permiso('ListadoPrioridad')) {
       this.cargarPrioridades();
-    } else {
+    } else if (!this.permiso('CrearIncidencia', 'EjecucionPrueba') ||
+      !this.tieneRutaCreacionEjecucion(empresa)) {
       this.errorCatalogo.set('Se necesita el permiso ListadoPrioridad de Incidencias para elegir una prioridad.');
     }
     if (this.permiso('CrearIncidencia') || this.permiso('AsignarIncidencia')) {
@@ -361,7 +379,9 @@ export class IncidenciasComponent implements OnDestroy {
     const codigoEmpresa = Number(params.get('empresa'));
     const codigoEjecucion = Number(params.get('ejecucion'));
     const codigoDetalle = Number(params.get('detalle'));
-    if (!this.permiso('CrearIncidencia') || codigoEmpresa !== empresa ||
+    if ((!this.permiso('CrearIncidencia') &&
+      (!this.permiso('CrearIncidencia', 'EjecucionPrueba') || !this.tieneRutaCreacionEjecucion(empresa))) ||
+      codigoEmpresa !== empresa ||
       !Number.isInteger(codigoEjecucion) || codigoEjecucion <= 0 ||
       !Number.isInteger(codigoDetalle) || codigoDetalle <= 0) return;
     this.agregar(this.ejecuciones.Obtener(codigoEjecucion, empresa), (respuesta) => {
@@ -374,8 +394,54 @@ export class IncidenciasComponent implements OnDestroy {
       this.titulo = '';
       this.descripcion = '';
       this.prioridad = null;
-      this.origen.set({ detalle: codigoDetalle, titulo: detalle.CasoPrueba?.Titulo ?? 'Caso de prueba' });
+      this.origen.set({
+        empresa: codigoEmpresa,
+        ejecucion: codigoEjecucion,
+        detalle: codigoDetalle,
+        titulo: detalle.CasoPrueba?.Titulo ?? 'Caso de prueba',
+      });
+      if (this.puedeConsultarDesarrolladoresDesdeEjecucion() &&
+        !this.permiso('CrearIncidencia') && !this.permiso('AsignarIncidencia')) {
+        this.cargarDesarrolladores();
+      }
+      if (!this.permiso('ListadoPrioridad') && this.permiso('CrearIncidencia', 'EjecucionPrueba')) {
+        this.cargarPrioridades();
+      }
     });
+  }
+
+  private puedeCrearIncidencia(): boolean {
+    return this.permiso('CrearIncidencia') || this.puedeCrearIncidenciaDesdeEjecucion();
+  }
+
+  private puedeCrearIncidenciaDesdeEjecucion(): boolean {
+    return this.permiso('CrearIncidencia', 'EjecucionPrueba') && this.origen() !== null;
+  }
+
+  private puedeConsultarDesarrolladoresDesdeEjecucion(): boolean {
+    return this.origen() !== null && this.permiso('CrearIncidencia', 'EjecucionPrueba');
+  }
+
+  private regresarAOrigen(origen: { empresa: number; ejecucion: number; detalle: number }): void {
+    void this.router.navigate(['/ejecuciones-de-prueba'], {
+      queryParams: {
+        empresa: origen.empresa,
+        ejecucion: origen.ejecucion,
+        detalle: origen.detalle,
+      },
+      replaceUrl: true,
+    });
+  }
+
+  private tieneRutaCreacionEjecucion(empresa: number | null): boolean {
+    if (empresa === null) return false;
+    const params = this.ruta.snapshot.queryParamMap;
+    const codigoEmpresa = Number(params.get('empresa'));
+    const codigoEjecucion = Number(params.get('ejecucion'));
+    const codigoDetalle = Number(params.get('detalle'));
+    return codigoEmpresa === empresa &&
+      Number.isInteger(codigoEjecucion) && codigoEjecucion > 0 &&
+      Number.isInteger(codigoDetalle) && codigoDetalle > 0;
   }
 
   private operar(solicitud: Observable<IncidenciaRespuesta>, fallo?: (error: unknown) => void): void {

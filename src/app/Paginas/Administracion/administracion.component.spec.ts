@@ -276,7 +276,8 @@ describe('AdministracionComponent', () => {
     expect(fixture.nativeElement.querySelector('[name="correoUsuario"]').closest('label')
       .querySelector('.admin-required-mark')).toBeNull();
     expect(fixture.nativeElement.querySelector('fieldset legend').textContent).toContain('Empresas asignadas');
-    expect(fixture.nativeElement.querySelector('#empresas-usuario-ayuda').textContent).toContain('al menos una empresa');
+    expect(fixture.nativeElement.querySelector('fieldset legend').textContent).toContain('opcional');
+    expect(fixture.nativeElement.querySelector('#empresas-usuario-ayuda').textContent).toContain('después desde Accesos a empresas');
     const opcionesRol = Array.from(
       fixture.nativeElement.querySelectorAll('[name="rolUsuario"] option'),
     ) as HTMLOptionElement[];
@@ -295,6 +296,48 @@ describe('AdministracionComponent', () => {
       { CodigoUsuario: 12, CodigoEmpresa: 3 },
       { CodigoUsuario: 12, CodigoEmpresa: 5 },
     ]);
+    fixture.destroy();
+  });
+
+  it('permite crear un usuario sin empresas cuando aún no hay empresas registradas', () => {
+    let datosUsuario: { NombreUsuario: string; Clave?: string; CodigoRol?: number } | null = null;
+    const crearAsociacion = vi.fn();
+    class AdministracionServicioFalso {
+      ListarUsuarios() { return of({ data: [] }); }
+      ListarAsociaciones() { return of({ data: [] }); }
+      ListarEmpresas() { return of({ data: [] }); }
+      ListarRoles() { return of({ data: [{ CodigoRol: 7, NombreRol: 'QA', Estatus: 1 }] }); }
+      CrearUsuario(datos: { NombreUsuario: string; Clave?: string; CodigoRol?: number }) {
+        datosUsuario = datos;
+        return of({ success: true, message: 'Usuario creado', data: { CodigoUsuario: 15, NombreUsuario: datos.NombreUsuario } });
+      }
+      CrearAsociacion(datos: { CodigoUsuario: number; CodigoEmpresa: number }) {
+        crearAsociacion(datos);
+        return of({ success: true, message: 'Acceso creado', data: null });
+      }
+    }
+
+    TestBed.configureTestingModule({
+      imports: [AdministracionComponent],
+      providers: [
+        { provide: AdministracionServicio, useClass: AdministracionServicioFalso },
+        { provide: AlertaServicio, useValue: { MostrarToast: vi.fn(), MostrarError: vi.fn(), MostrarAlerta: vi.fn() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(AdministracionComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.nuevoUsuario();
+    fixture.detectChanges();
+    component.formularioUsuario.NombreUsuario = 'qa';
+    component.formularioUsuario.Clave = 'clave';
+    component.formularioUsuario.CodigoRol = 7;
+    expect(fixture.nativeElement.textContent).toContain('Aún no hay empresas registradas.');
+    component.guardarUsuario();
+
+    expect(datosUsuario).toMatchObject({ NombreUsuario: 'qa', CodigoRol: 7, Clave: 'clave' });
+    expect(crearAsociacion).not.toHaveBeenCalled();
     fixture.destroy();
   });
 
