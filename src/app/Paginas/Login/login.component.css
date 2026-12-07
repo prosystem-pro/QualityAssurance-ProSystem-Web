@@ -113,7 +113,7 @@
 
 @media (max-width: 767.98px) {
   .login-page {
-    align-items: flex-start !important;
+    align-items: safe center !important;
     padding: 1rem !important;
   }
 
