@@ -41,6 +41,41 @@
   max-width: 390px;
 }
 
+.login-quality-scene {
+  width: 100%;
+  margin: -.25rem auto 0;
+  position: relative;
+  z-index: 1;
+}
+
+.login-qa-illustration {
+  display: block;
+  width: min(100%, 390px);
+  height: auto;
+  overflow: visible;
+}
+
+.login-qa-trend {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: qa-trend-draw 4s ease-in-out infinite alternate;
+}
+
+.login-qa-status-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qa-status-pulse 3s ease-in-out infinite;
+}
+
+@keyframes qa-trend-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes qa-status-pulse {
+  0%, 100% { opacity: .6; }
+  50% { opacity: 1; }
+}
+
 .login-brand-decoration {
   width: 310px;
   height: 310px;
@@ -134,6 +169,14 @@
   .login-footer {
     margin-top: 1.25rem !important;
     padding-top: 0.75rem !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-qa-trend,
+  .login-qa-status-pulse {
+    animation: none;
+    stroke-dashoffset: 0;
   }
 }
 
