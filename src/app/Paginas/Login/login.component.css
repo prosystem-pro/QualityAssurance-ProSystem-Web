@@ -119,7 +119,7 @@
 
   .login-card {
     max-width: 480px;
-    margin: auto;
+    margin: 0 auto;
     border-radius: 1rem !important;
   }
 
