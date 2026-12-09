@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import {
   CasoPruebaListado,
   CasosPruebaServicio,
@@ -30,6 +30,7 @@ describe('CasosPruebaComponent catalog forms', () => {
     ListadoTipoPrueba: vi.fn(() => of(respuesta([]))),
     ListadoPrioridad: vi.fn(() => of(respuesta([]))),
     ListadoEstadoCaso: vi.fn(() => of(respuesta([]))),
+    CrearCasoPrueba: vi.fn(() => of(respuesta({}))),
     ListadoEjecuciones: vi.fn(() => of(respuesta<EjecucionPruebaRespuesta[]>([]))),
     ObtenerEjecucion: vi.fn((_codigo: number, _codigoEmpresa: number) =>
       of(respuesta<EjecucionPruebaRespuesta>({
@@ -111,6 +112,30 @@ describe('CasosPruebaComponent catalog forms', () => {
     boton.click();
     fixture.detectChanges();
     expect(filtros.classList.contains('mobile-expanded')).toBe(false);
+  });
+
+  it('agrega otro paso al presionar Enter y mantiene abierto el formulario al hacer clic fuera', () => {
+    const fixture = TestBed.createComponent(CasosPruebaComponent);
+    const caso = fixture.componentInstance;
+    caso.formularioCaso.Pasos = [{ Orden: 1, Accion: 'Acción inicial', ResultadoEsperado: '' }];
+    caso.mostrarFormularioCaso.set(true);
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('.modal-backdrop-custom').dispatchEvent(
+      new MouseEvent('click', { bubbles: true }),
+    );
+    expect(caso.mostrarFormularioCaso()).toBe(true);
+
+    const input = fixture.nativeElement.querySelector('#accion-paso-0') as HTMLInputElement;
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    input.dispatchEvent(enter);
+    fixture.detectChanges();
+
+    expect(enter.defaultPrevented).toBe(true);
+    expect(caso.formularioCaso.Pasos).toHaveLength(2);
+    expect(fixture.nativeElement.querySelector('#accion-paso-1')).not.toBeNull();
+    expect(mocks.CrearCasoPrueba).not.toHaveBeenCalled();
+    fixture.destroy();
   });
 
   it('reordena carpetas con botones dentro del mismo nivel', () => {
@@ -280,6 +305,50 @@ describe('CasosPruebaComponent catalog forms', () => {
     expect(componente.claseIconoResultadoEjecucion('Aprobado')).toBe('approved');
     expect(componente.claseIconoResultadoEjecucion('Bloqueado')).toBe('blocked');
     expect(componente.claseIconoResultadoEjecucion('Omitido')).toBe('omitted');
+  });
+
+  it('carga detalles de ejecuciones en paralelo sin perder el resultado más reciente', () => {
+    const ejecuciones = Array.from({ length: 6 }, (_, index): EjecucionPruebaRespuesta => ({
+      CodigoEjecucionPrueba: index + 1,
+      CodigoEmpresa: 1,
+      CodigoUsuario: 1,
+      NombreEjecucionPrueba: `Ejecución ${index + 1}`,
+      FechaEjecucion: new Date(2026, 0, index + 1),
+    }));
+    const solicitudes = Array.from(
+      { length: ejecuciones.length },
+      () => new Subject<RespuestaCasosPrueba<EjecucionPruebaRespuesta>>(),
+    );
+    mocks.ListadoEjecuciones.mockReturnValue(of(respuesta(ejecuciones)));
+    mocks.ObtenerEjecucion.mockClear();
+    mocks.ObtenerEjecucion.mockImplementation((codigo) => solicitudes[codigo - 1]);
+
+    componente.cargarDatos();
+    expect(mocks.ObtenerEjecucion).toHaveBeenCalledTimes(5);
+
+    const completar = (codigo: number) => {
+      solicitudes[codigo - 1].next(respuesta({
+        ...ejecuciones[codigo - 1],
+        Detalles: [{
+          CodigoEjecucionPrueba: codigo,
+          CodigoCasoPrueba: 12,
+          CodigoUsuario: 1,
+          CodigoResultadoEjecucion: codigo,
+          Resultado: { CodigoResultadoEjecucion: codigo, Nombre: `Resultado ${codigo}` },
+        }],
+      }));
+      solicitudes[codigo - 1].complete();
+    };
+
+    completar(6);
+    expect(mocks.ObtenerEjecucion).toHaveBeenCalledTimes(6);
+    completar(1);
+    completar(4);
+    completar(2);
+    completar(5);
+    completar(3);
+
+    expect(componente.nombreResultadoEjecucionCaso(12)).toBe('Resultado 6');
   });
 
   it('mantiene No Ejecutado cuando la ejecución más reciente no tiene resultado', () => {

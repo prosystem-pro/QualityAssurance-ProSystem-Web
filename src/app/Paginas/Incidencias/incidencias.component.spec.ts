@@ -173,6 +173,10 @@ describe('IncidenciasComponent', () => {
     expect(modal.textContent?.indexOf('Evidencias')).toBeLessThan(modal.textContent?.indexOf('Seguimiento') ?? -1);
     expect(modal.querySelector('app-estado-incidencia .estado-1')?.textContent).toContain('Abierta');
     expect(modal.querySelector('.evidence-comment.comment-bubble')?.textContent).toContain('Evidencia');
+    modal.parentElement?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    modal.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.detail-modal')).not.toBeNull();
     (modal.querySelector('[aria-label="Cerrar detalle"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.detail-modal')).toBeNull();

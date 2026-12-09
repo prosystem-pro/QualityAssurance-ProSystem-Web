@@ -696,13 +696,12 @@
 }
 
 @if (mostrarFormularioCaso()) {
-  <div class="modal-backdrop-custom" (click)="mostrarFormularioCaso.set(false)">
+  <div class="modal-backdrop-custom">
     <section
       class="editor-modal case-editor"
       role="dialog"
       aria-modal="true"
       aria-labelledby="case-modal-title"
-      (click)="$event.stopPropagation()"
     >
       <header class="modal-heading">
         <div>
@@ -711,14 +710,6 @@
             {{ casoEnEdicion() === null ? 'Crear caso' : 'Editar caso' }}
           </h2>
         </div>
-        <button
-          class="icon-button"
-          type="button"
-          aria-label="Cerrar"
-          (click)="mostrarFormularioCaso.set(false)"
-        >
-          ×
-        </button>
       </header>
       <form (ngSubmit)="guardarCaso()">
         <div class="modal-body-grid">
@@ -836,10 +827,12 @@
                     class="form-control step-input"
                     type="text"
                     [name]="'accionPaso' + i"
+                    [id]="'accion-paso-' + i"
                     [(ngModel)]="paso.Accion"
                     [attr.aria-label]="'Acción del paso ' + (i + 1)"
                     placeholder="Describe qué se hace"
                     required
+                    (keydown.enter)="agregarPasoConEnter($event)"
                   />
                   <input
                     class="form-control step-input expected-result"
@@ -848,6 +841,7 @@
                     [(ngModel)]="paso.ResultadoEsperado"
                     [attr.aria-label]="'Resultado esperado del paso ' + (i + 1)"
                     placeholder="Resultado esperado (opcional)"
+                    (keydown.enter)="agregarPasoConEnter($event)"
                   />
                   <button
                     class="icon-button danger remove-step"

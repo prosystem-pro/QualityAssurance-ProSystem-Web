@@ -156,9 +156,9 @@
 
   @if (detalle(); as item) {
     @if (!editando) {
-    <div class="inc-modal-backdrop" (click)="!guardando() && cerrarDetalle()">
+    <div class="inc-modal-backdrop">
     <section appEnfoqueModal class="inc-modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="inc-detail-title"
-      (click)="$event.stopPropagation()" (keydown.escape)="!guardando() && cerrarDetalle()">
+      (click)="$event.stopPropagation()">
       <header class="detail-header">
         <div class="detail-heading-content">
           <div class="detail-heading">

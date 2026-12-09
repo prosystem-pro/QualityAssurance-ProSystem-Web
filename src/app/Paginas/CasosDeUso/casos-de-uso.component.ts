@@ -1,15 +1,15 @@
 import { Component, computed, effect, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  concatMap,
   finalize,
   forkJoin,
   from,
   map,
+  mergeMap,
   Observable,
   of,
-  reduce,
   switchMap,
+  toArray,
 } from 'rxjs';
 import {
   CasosPruebaServicio,
@@ -174,6 +174,14 @@ export class CasosPruebaComponent {
     });
   }
 
+  agregarPasoConEnter(evento: Event): void {
+    if (!(evento instanceof KeyboardEvent) || evento.key !== 'Enter' || evento.isComposing) return;
+    evento.preventDefault();
+    const siguienteIndice = this.formularioCaso.Pasos.length;
+    this.agregarPasoCaso();
+    setTimeout(() => document.getElementById(`accion-paso-${siguienteIndice}`)?.focus());
+  }
+
   abrirResumen(caso: CasoPruebaListado): void {
     this.casoResumen.set(caso);
   }
@@ -294,31 +302,37 @@ export class CasosPruebaComponent {
     const estados = new Map<number, string>();
     if (ordenadas.length === 0) return of(estados);
 
-    return from(ordenadas).pipe(
-      concatMap((ejecucion) => {
-        if (ejecucion.Detalles?.length) return of(ejecucion.Detalles);
-        if (ejecucion.CodigoEjecucionPrueba === undefined) return of([]);
+    return from(ordenadas.entries()).pipe(
+      mergeMap(([indice, ejecucion]) => {
+        const conIndice = (detalles: DetalleEjecucionRespuesta[]) => ({ indice, detalles });
+        if (ejecucion.Detalles?.length) return of(conIndice(ejecucion.Detalles));
+        if (ejecucion.CodigoEjecucionPrueba === undefined) return of(conIndice([]));
         return this.ejecucionesPruebaServicio
           .Obtener(ejecucion.CodigoEjecucionPrueba, codigoEmpresa)
-          .pipe(map((respuesta) => respuesta.data.Detalles ?? []));
-      }),
-      reduce((estadosActuales, detalles) => {
-        for (const detalle of detalles) {
-          if (estadosActuales.has(detalle.CodigoCasoPrueba)) continue;
-          const codigoResultado =
-            detalle.CodigoResultadoEjecucion ?? detalle.Resultado?.CodigoResultadoEjecucion;
-          const nombreResultado =
-            detalle.Resultado?.Nombre ??
-            (codigoResultado == null ? undefined : resultadoPorCodigo.get(codigoResultado));
-          estadosActuales.set(
-            detalle.CodigoCasoPrueba,
-            codigoResultado == null
-              ? 'No Ejecutado'
-              : (nombreResultado ?? `Resultado ${codigoResultado}`),
-          );
-        }
-        return estadosActuales;
-      }, estados),
+          .pipe(map((respuesta) => conIndice(respuesta.data.Detalles ?? [])));
+      }, 5),
+      toArray(),
+      map((resultados) =>
+        resultados
+          .sort((a, b) => a.indice - b.indice)
+          .reduce((estadosActuales, { detalles }) => {
+            for (const detalle of detalles) {
+              if (estadosActuales.has(detalle.CodigoCasoPrueba)) continue;
+              const codigoResultado =
+                detalle.CodigoResultadoEjecucion ?? detalle.Resultado?.CodigoResultadoEjecucion;
+              const nombreResultado =
+                detalle.Resultado?.Nombre ??
+                (codigoResultado == null ? undefined : resultadoPorCodigo.get(codigoResultado));
+              estadosActuales.set(
+                detalle.CodigoCasoPrueba,
+                codigoResultado == null
+                  ? 'No Ejecutado'
+                  : (nombreResultado ?? `Resultado ${codigoResultado}`),
+              );
+            }
+            return estadosActuales;
+          }, estados),
+      ),
     );
   }
 
